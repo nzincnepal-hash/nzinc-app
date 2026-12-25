@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: nzinc-app
+    runtime: docker
+    plan: starter
+    region: singapore
+    healthCheckPath: /
+    envVars:
+      - key: ADMIN_PASSWORD
+        sync: false
+    disk:
+      name: nzinc-data
+      mountPath: /data
+      sizeGB: 5
