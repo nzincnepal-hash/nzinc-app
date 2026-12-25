@@ -15,7 +15,7 @@ The screens (`docs/`) run on GitHub Pages. Members, photos and sign-in are in a 
    If it warns about the query, confirm. The result shows the first ID and password: write them down now.
 3. In Supabase, find the **Project URL** and the **Publishable key** (Project Settings, API Keys) and put them in `docs/config.js`.
    These two are safe to publish. Never put the **secret** or **service_role** key or a password in this repository.
-4. In this repository: Settings, Pages, Deploy from a branch, `main`, `/docs`, Save.
+4. In this repository: Settings, Pages, Deploy from a branch, `main`, `/ (root)`, Save.
 5. Open https://nzincnepal-hash.github.io/nzinc-app/ and sign in.
 
 Optional: in Supabase, Authentication, Sign In / Providers, turn off "Allow new users to sign up". Outsiders who sign up
