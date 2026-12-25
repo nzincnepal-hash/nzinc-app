@@ -58,6 +58,28 @@ async function toJpeg(file, max = 1280) {
   return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('The photo could not be prepared.'))), 'image/jpeg', 0.8));
 }
 
+// ---------- phone alerts ----------
+const inAndroidApp = () => Boolean(window.NzincAndroid);
+const canAlert = () => !inAndroidApp() && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const alertsHere = () => canAlert() && Notification.permission === 'granted' && Boolean(localStorage.alerts?.startsWith(`${S.me} `));
+async function connectAlerts() {
+  await navigator.serviceWorker.register('sw.js');
+  const { pushManager } = await navigator.serviceWorker.ready;
+  const sub = await pushManager.getSubscription() ?? await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: S.alert_key });
+  const { endpoint, keys } = sub.toJSON();
+  if (localStorage.alerts === `${S.me} ${endpoint}`) return;
+  await db.rpc('save_device', { endpoint, ...keys });
+  localStorage.alerts = `${S.me} ${endpoint}`;
+}
+async function disconnectAlerts() {
+  const endpoint = localStorage.alerts?.split(' ')[1];
+  if (!endpoint) return;
+  localStorage.removeItem('alerts');
+  // Ending it on the phone is enough to stop alerts, even if the server cannot be reached.
+  await (await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription())?.unsubscribe();
+  await db.rpc('forget_device', { endpoint });
+}
+
 // ---------- shared pieces ----------
 const icon = (name) => html`<svg class="i" aria-hidden="true"><use href="icons.svg#${name}"></use></svg>`;
 const avatar = (m, big) => html`<span class="avatar ${big ? 'big' : ''}">${m.photo ? html`<img src="${db.photoUrl(m.photo)}" alt="">` : initials(m.name)}</span>`;
@@ -108,6 +130,7 @@ const screens = {
     return ['', html`
       <div class="counts">${count('projects', active.length, 'Active projects')}${count('meetings', next.length, 'Coming meetings')}${count('people', people.length, 'Members')}</div>
       <div class="tiles">${tile(`cards/${S.me}`, 'id-card', 'My ID card')}${tile('new/photo/', 'camera', 'Add photos')}${S.projects.length > 0 && tile('new/update/', 'trending-up', 'Report progress')}${tile('org', 'building-2', 'About us')}</div>
+      ${S.alert_key && !S.alerts && !localStorage.noAlerts && html`<section><h2>Get alerts on your phone</h2><p>Know about new notices and meetings without opening the app.</p><div class="actions">${link('alerts', 'bell', 'Set up alerts', '')}<button class="btn quiet" data-do="noAlerts">Not now</button></div></section>`}
       ${me().admin && hasCards() && S.notices.length < 4 && html`<section><h2>Your website news is ready</h2><p>Add the news, projects and photos from nzinc.org.np to this app.</p><button class="btn" data-do="website">${icon('download')}See and add</button></section>`}
       ${S.notices && section('Notices and news', seeAll('notices'), S.notices.length ? S.notices.slice(0, 3).map(noticeRow) : empty('No notices yet.', 'megaphone'))}
       ${section('Next meetings', seeAll('meetings'), next.length ? next.slice(0, 3).map(meetingRow) : empty('No meetings are scheduled.', 'calendar-days'))}
@@ -178,7 +201,7 @@ const screens = {
       ${facts.length > 0 && html`<section><dl>${facts}</dl></section>`}
       ${(self || admin) && html`<section class="menu"><label>${icon('camera')}Change photo<input type="file" accept="image/*" data-upload="members" data-id="${id}"></label>
         <a href="#/edit/member/${id}">${icon('pencil')}Edit profile</a>
-        ${self ? html`<a href="#/password">${icon('key-round')}Change password</a><button data-do="logout">${icon('log-out')}Sign out</button>`
+        ${self ? html`${S.alert_key && html`<a href="#/alerts">${icon('bell')}Phone alerts</a>`}<a href="#/password">${icon('key-round')}Change password</a><button data-do="logout">${icon('log-out')}Sign out</button>`
           : html`<button data-do="reset" data-id="${id}">${icon('key-round')}Reset password</button>`}</section>`}`];
   },
   photos: () => ['Photos', html`${add('photo', 'Add photos')}${S.photos.length ? photoGrid(S.photos) : empty('No photos yet.', 'image')}`],
@@ -191,6 +214,21 @@ const screens = {
       <p class="hint count">${at + 1} of ${S.photos.length}</p>
       <section><dl>${fact('Added by', member(p.author_id).name)}${fact('Date', day(p.created))}${fact('Project', p.project_id && html`<a href="#/project/${p.project_id}">${project(p.project_id).title}</a>`)}</dl>
       ${canEdit(p) && link(`edit/photo/${id}`, 'pencil', 'Edit or delete')}</section>`];
+  },
+  alerts() {
+    if (!S.alert_key) return;
+    const body = () => {
+      if (inAndroidApp()) return html`<p>On Android, alerts come through Chrome. You set it up once, and you can keep using this app.</p>
+        <ol><li>Tap the button below. NZINC opens in Chrome.</li><li>Sign in with your ID and password.</li><li>Tap <b>Turn on alerts</b>, then <b>Allow</b>.</li></ol>
+        <a class="btn wide" href="${new URL('../#/alerts', location.href)}">${icon('bell')}Open in Chrome</a>`;
+      if (alertsHere()) return html`<p>${icon('bell')} <b>Alerts are on for this device.</b></p><p>You will get an alert for each new notice and meeting.</p><button class="btn quiet" data-do="alertsOff">${icon('bell-off')}Turn off alerts</button>`;
+      if (!canAlert()) return /iPhone|iPad/.test(navigator.userAgent) ? html`<p>On iPhone, alerts work after NZINC is on your Home Screen.</p>
+        <ol><li>Open this page in Safari.</li><li>Tap <b>Share</b>, then <b>Add to Home Screen</b>.</li><li>Open NZINC from the Home Screen and sign in.</li><li>Tap your picture, then <b>Phone alerts</b>.</li></ol><p class="hint">Your iPhone needs iOS 16.4 or newer.</p>`
+        : html`<p>This browser cannot show alerts. Please open NZINC in Chrome.</p>`;
+      if (Notification.permission === 'denied') return html`<p>Alerts are blocked for NZINC on this device.</p><p>Open the settings of your browser or phone, find <b>Notifications</b>, allow NZINC, then open this page again.</p>`;
+      return html`<p>Get an alert for each new notice and meeting, even when the app is closed.</p><button class="btn wide" data-do="alertsOn">${icon('bell')}Turn on alerts</button><p class="hint">If your phone asks, tap Allow.</p>`;
+    };
+    return ['Phone alerts', html`<section class="prose-list">${body()}</section>`];
   },
   org() {
     const o = S.org;
@@ -319,7 +357,7 @@ async function submit(form) {
   const { form: type, id } = form.dataset;
   if (type === 'website') return addWebsiteItems(form);
   const data = Object.fromEntries(new FormData(form));
-  if (type === 'login') { await db.signIn(data.id, data.password); await refresh(); history.replaceState(null, '', '#/home'); return render(); }
+  if (type === 'login') { await db.signIn(data.id, data.password); await refresh(); if (location.hash !== '#/alerts') history.replaceState(null, '', '#/home'); return render(); }
   if (type === 'password') { await db.rpc('change_password', data); toast('Password changed.'); return go(`member/${S.me}`); }
   if (type === 'photo' && !id) {
     const { files } = form.elements;
@@ -385,7 +423,21 @@ const actions = {
   print: () => (window.NzincAndroid ?? window).print(), // NzincAndroid exists only inside the Android app
   retry: () => location.reload(),
   photo: ({ id }) => go(`photo/${id}`),
-  async logout() { await db.signOut(); S = null; signInScreen(); },
+  noAlerts() { localStorage.noAlerts = 1; render(); },
+  async alertsOn() {
+    // Asked first, because phones allow the question only straight after a tap.
+    if (await Notification.requestPermission() === 'granted') {
+      try { await connectAlerts(); } catch (e) {
+        if (e instanceof DOMException) throw new Error('This phone could not connect to the alert service. Check your internet and try again.');
+        throw e;
+      }
+      await refresh();
+      toast('Alerts are on. A first alert is on its way.');
+    }
+    render();
+  },
+  async alertsOff() { await disconnectAlerts(); await refresh(); toast('Alerts are off for this device.'); render(); },
+  async logout() { await disconnectAlerts().catch(() => {}); await db.signOut(); S = null; signInScreen(); },
   async reset({ id }) {
     if (!confirm('Reset this password? The member will be signed out everywhere.')) return;
     passwordScreen(await db.rpc('reset_password', { member_id: Number(id) }));
@@ -417,7 +469,7 @@ const actions = {
 
 // ---------- page and events ----------
 const TABS = [['home', 'Home', 'house'], ['projects', 'Projects', 'folder-kanban'], ['create', 'Create', 'plus'], ['meetings', 'Meetings', 'calendar-days'], ['people', 'People', 'users']];
-const TAB_OF = { notice: 'home', notices: 'home', project: 'projects', meeting: 'meetings', member: 'people', cards: 'people', password: 'people', new: 'create' };
+const TAB_OF = { notice: 'home', notices: 'home', project: 'projects', meeting: 'meetings', member: 'people', cards: 'people', password: 'people', alerts: 'people', new: 'create' };
 function page(title, body, picture) {
   const at = location.hash.split('/')[1] || 'home';
   const top = TABS.some(([t]) => t === at);
@@ -444,7 +496,7 @@ function go(to) {
   render();
 }
 function installHint() {
-  if (window.NzincAndroid || matchMedia('(display-mode: standalone)').matches) return '';
+  if (window.NzincAndroid || location.hash === '#/alerts' || matchMedia('(display-mode: standalone)').matches) return '';
   if (/Android/.test(navigator.userAgent)) return html`<a class="btn quiet" href="nzinc.apk" download>${icon('download')}Download the Android app</a>`;
   if (/iPhone|iPad/.test(navigator.userAgent)) return html`<p class="hint">To install: tap Share in Safari, then Add to Home Screen.</p>`;
 }
@@ -526,6 +578,13 @@ document.addEventListener('input', (e) => {
   document.getElementById('list').innerHTML = (found.length ? html`${found.map(personRow)}` : empty('No one matches that search.')).s;
 });
 
+// Someone tapped an alert while the app was open. A half-filled form is left alone.
+navigator.serviceWorker?.addEventListener('message', ({ data }) => guard(null, async () => {
+  if (!S || document.querySelector('form, .secret')) return;
+  await refresh();
+  location.hash = `#/${data}`;
+}));
+
 // Phones keep the app open for days, so it checks for new code and new information whenever someone returns to it.
 const CODE = ['./', 'app.js', 'backend.js', 'qr.js', 'config.js', 'style.css', 'icons.svg'];
 const codeVersion = async (cache) => String(await Promise.all(CODE.map(async (file) => {
@@ -554,7 +613,11 @@ if (!db.configured) $app.innerHTML = '<main><h1>Almost ready</h1><p>The free dat
 else if (checkCode()) checkScreen();
 else if (!db.signedIn()) signInScreen();
 else {
-  refresh().then(render).catch((e) => {
+  refresh().then(() => {
+    render();
+    // Browsers sometimes replace a device's address, so it is checked at each start.
+    if (S.alert_key && alertsHere()) connectAlerts().catch(console.warn);
+  }).catch((e) => {
     if (e instanceof db.SignedOut) return failed(e);
     $app.innerHTML = '<main><h1>NZINC</h1><button class="btn" data-do="retry">Try again</button></main>';
     toast(e.message);

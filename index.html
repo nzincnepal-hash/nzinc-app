@@ -2,7 +2,8 @@
 <html lang="en">
 <meta charset="utf-8">
 <title>NZINC</title>
-<!-- GitHub Pages publishes the repository root; the app is in docs/. -->
-<meta http-equiv="refresh" content="0; url=docs/">
+<!-- GitHub Pages publishes the repository root; the app is in docs/. The Android app opens this page in the browser for alerts. -->
+<script>location.replace('docs/' + location.hash);</script>
+<noscript><meta http-equiv="refresh" content="0; url=docs/"></noscript>
 <a href="docs/">Open the NZINC app</a>
 </html>

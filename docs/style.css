@@ -231,3 +231,5 @@ form .check { display: flex; align-items: center; gap: 12px; font-weight: 400; }
   .cards { display: block; }
   .pair { flex-wrap: nowrap; break-inside: avoid; margin-bottom: 6mm; }
 }
+.prose-list ol { margin: 0; padding-left: 22px; display: grid; gap: 8px; }
+.prose-list p > .i { vertical-align: -5px; color: var(--leaf); }

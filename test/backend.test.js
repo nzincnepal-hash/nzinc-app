@@ -95,6 +95,21 @@ test('roles, privacy, validation, photos and passwords', async () => {
   refused(await call('', 'GET', '/rest/v1/members?select=card'));
   refused(await edit(asha, 'org', 1, { signature: 'x' }));
 
+  // Phone alerts: members manage only their own devices, only real push services are accepted, and sending is closed to everyone.
+  const device = { endpoint: `https://fcm.googleapis.com/fcm/send/${crypto.randomUUID()}`, p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) };
+  const alertsOf = async (t) => ok(await rpc(t, 'state')).alerts;
+  refused(await rpc('', 'save_device', device));
+  for (const endpoint of ['http://fcm.googleapis.com/x', 'https://evil.example/fcm.googleapis.com/', 'https://googleapis.com.evil.example/x', 'https://169.254.169.254/']) refused(await rpc(asha, 'save_device', { ...device, endpoint }));
+  assert.equal((await rpc(asha, 'save_device', device)).status, 204);
+  assert.equal(await alertsOf(asha), 1);
+  await rpc(bina, 'forget_device', { endpoint: device.endpoint });
+  assert.equal(await alertsOf(asha), 1);
+  assert.equal((await rpc(bina, 'save_device', device)).status, 204); // another member signs in on the same phone
+  assert.deepEqual([await alertsOf(asha), await alertsOf(bina)], [0, 1]);
+  await rpc(bina, 'forget_device', { endpoint: device.endpoint });
+  assert.equal(await alertsOf(bina), 0);
+  for (const t of ['', admin]) for (const [name, args] of [['take_alert', { alert: crypto.randomUUID() }], ['drop_devices', { endpoints: [] }], ['alert_setup', { url: 'x', public_key: 'x', private_key: 'x' }]]) assert.ok((await rpc(t, name, args)).status >= 400, name);
+
   // Photo files: JPEG only, private, and only the owner or an admin can delete them.
   const file = `${crypto.randomUUID()}.jpg`;
   refused(await call(asha, 'POST', `/storage/v1/object/photos/${crypto.randomUUID()}.jpg`, new Blob(['<svg>'], { type: 'image/svg+xml' })));
