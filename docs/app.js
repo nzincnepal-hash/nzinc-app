@@ -5,6 +5,32 @@ const $app = document.getElementById('app');
 const $toast = document.getElementById('toast');
 let S = null; // everything the server lets this member see
 
+// ---------- language ----------
+const NE = localStorage.lang === 'ne' ? await import('./ne.js').catch(() => null) : null;
+function t(text) {
+  const key = text.trim();
+  if (!NE || !key) return text;
+  if (Object.hasOwn(NE.words, key)) return text.replace(key, () => NE.words[key]);
+  const [from, to] = NE.patterns.find(([p]) => p.test(key)) ?? [];
+  return from ? key.replace(from, to) : text;
+}
+// Translates whatever the app puts on the page. What members wrote is skipped, and so are ID cards, which outsiders read.
+const WRITTEN = '.card, dd, .prose, .excerpt, .page-notice h1, .page-meeting h1, .page-photo h1, .row b, .project b, .picture h1, .profile h1, .written, textarea, code, option[value]:not([value=""]):not([name=status] *)';
+function translate(root) {
+  const nodes = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  for (let n = root; n; n = nodes.nextNode()) {
+    if (n.nodeType === 3) {
+      const to = t(n.data);
+      if (to !== n.data && !n.parentElement?.closest(WRITTEN)) n.data = to;
+    } else for (const name of ['placeholder', 'aria-label']) if (n.hasAttribute?.(name)) n.setAttribute(name, t(n.getAttribute(name)));
+  }
+}
+if (NE) {
+  document.documentElement.lang = 'ne';
+  new MutationObserver((changes) => changes.forEach((c) => c.addedNodes.forEach(translate))).observe(document.body, { childList: true, subtree: true });
+}
+const languageButton = (kind) => html`<button class="${kind}" data-do="language">${icon('languages')}<span lang="${NE ? 'en' : 'ne'}">${NE ? 'English' : 'नेपाली'}</span></button>`;
+
 // ---------- helpers ----------
 class Raw { constructor(s) { this.s = s; } }
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -38,7 +64,12 @@ const inProject = (table, id) => S[table].filter((r) => r.project_id === id);
 const hasCards = () => 'signature' in S.org;
 const progress = (id) => inProject('updates', id)[0]?.progress ?? 0;
 const canEdit = (row) => me().admin || row.author_id === S.me;
-const day = (s) => new Date(s.length === 10 ? `${s}T00:00` : s).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+// Browsers do not know the Nepali month names, so they come from ne.js.
+const month = (d) => NE?.months[d.getMonth()] ?? d.toLocaleDateString(undefined, { month: 'short' });
+const day = (s, english) => {
+  const d = new Date(s.length === 10 ? `${s}T00:00` : s);
+  return NE && !english ? `${d.getDate()} ${month(d)} ${d.getFullYear()}` : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+};
 const time = (s) => new Date(s).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 const localNow = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 16); };
 const upcoming = (m) => m.at.slice(0, 10) >= localNow().slice(0, 10);
@@ -108,7 +139,7 @@ const seeAll = (to) => html`<a href="#/${to}">See all</a>`;
 const projectCard = (p) => html`<a class="project" href="#/project/${p.id}">${cover(p)}
   <span>${status(p)}<b>${p.title}</b>${p.location && html`<small>${icon('map-pin')}${p.location}</small>`}${projectBar(p.id)}</span></a>`;
 const meetingRow = (m) => html`<a class="row" href="#/meeting/${m.id}">
-  <time class="date" datetime="${m.at}">${new Date(m.at).toLocaleDateString(undefined, { month: 'short' })}<b>${Number(m.at.slice(8, 10))}</b></time>
+  <time class="date" datetime="${m.at}">${month(new Date(m.at))}<b>${Number(m.at.slice(8, 10))}</b></time>
   <span class="grow"><b>${m.title}</b><small>${icon('clock')}${time(m.at)}</small>${m.place && html`<small>${icon('map-pin')}${m.place}</small>`}
   ${m.project_id && html`<small>${icon('folder-kanban')}${project(m.project_id).title}</small>`}</span>${icon('chevron-right')}</a>`;
 const noticeRow = (n) => html`<a class="row" href="#/notice/${n.id}">${n.file ? html`<img class="thumb" loading="lazy" src="${db.photoUrl(n.file)}" alt="">` : html`<span class="thumb">${icon('megaphone')}</span>`}
@@ -154,7 +185,7 @@ const screens = {
   project(id) {
     const p = project(id);
     if (!p) return;
-    const [tasks, updates, meetings, photos] = ['tasks', 'updates', 'meetings', 'photos'].map((t) => inProject(t, id));
+    const [tasks, updates, meetings, photos] = ['tasks', 'updates', 'meetings', 'photos'].map((table) => inProject(table, id));
     const { admin } = me();
     const lead = p.lead_id && member(p.lead_id);
     return ['', html`
@@ -163,7 +194,7 @@ const screens = {
         <dl>${fact('Location', p.location)}${fact('Starts', p.starts && day(p.starts))}${fact('Ends', p.ends && day(p.ends))}${fact('Project lead', lead && html`<a href="#/member/${lead.id}">${lead.name}</a>`)}</dl>
         ${editLink('project', id)}</section>
       ${section('Plan', admin && add('task', 'Add step', id), tasks.length ? html`<ul class="plan">${tasks.map((t) => html`<li><label><input type="checkbox" data-task="${t.id}" ${t.done ? 'checked' : ''} ${admin ? '' : 'disabled'}>
-          <span>${t.title}${t.due && html`<small>Due ${day(t.due)}</small>`}</span></label>${admin && html`<a class="icon-btn" href="#/edit/task/${t.id}" aria-label="Edit step">${icon('pencil')}</a>`}</li>`)}</ul>` : empty('No steps in the plan yet.', 'list-checks'))}
+          <span><span class="written">${t.title}</span>${t.due && html`<small>Due ${day(t.due)}</small>`}</span></label>${admin && html`<a class="icon-btn" href="#/edit/task/${t.id}" aria-label="Edit step">${icon('pencil')}</a>`}</li>`)}</ul>` : empty('No steps in the plan yet.', 'list-checks'))}
       ${section('Progress', add('update', 'Add update', id), updates.length ? html`<div class="updates">${updates.map((u) => html`<article><header><b>${u.progress}%</b><small>${member(u.author_id).name}, ${day(u.created)}</small>${canEdit(u) && html`<a class="icon-btn" href="#/edit/update/${u.id}" aria-label="Edit update">${icon('pencil')}</a>`}</header><p class="prose">${u.text}</p></article>`)}</div>` : empty('No progress reported yet.', 'trending-up'))}
       ${section('Meetings', admin && add('meeting', 'Add meeting', id), meetings.length ? meetings.map(meetingRow) : empty('No meetings for this project.', 'calendar-days'))}
       ${section('Photos', add('photo', 'Add photos', id), photos.length ? photoGrid(photos) : empty('No photos yet.', 'image'))}`,
@@ -201,7 +232,7 @@ const screens = {
       ${facts.length > 0 && html`<section><dl>${facts}</dl></section>`}
       ${(self || admin) && html`<section class="menu"><label>${icon('camera')}Change photo<input type="file" accept="image/*" data-upload="members" data-id="${id}"></label>
         <a href="#/edit/member/${id}">${icon('pencil')}Edit profile</a>
-        ${self ? html`${S.alert_key && html`<a href="#/alerts">${icon('bell')}Phone alerts</a>`}<a href="#/password">${icon('key-round')}Change password</a><button data-do="logout">${icon('log-out')}Sign out</button>`
+        ${self ? html`${S.alert_key && html`<a href="#/alerts">${icon('bell')}Phone alerts</a>`}<a href="#/password">${icon('key-round')}Change password</a>${languageButton('')}<button data-do="logout">${icon('log-out')}Sign out</button>`
           : html`<button data-do="reset" data-id="${id}">${icon('key-round')}Reset password</button>`}</section>`}`];
   },
   photos: () => ['Photos', html`${add('photo', 'Add photos')}${S.photos.length ? photoGrid(S.photos) : empty('No photos yet.', 'image')}`],
@@ -264,8 +295,8 @@ const idCard = (m) => {
   return html`<div class="pair">
     <div class="card"><header><img src="stripes.svg" alt="">${logo()}<div><b>${o.name}</b><small>${o.full_name}</small></div></header>
       <div class="face">${m.photo ? html`<img src="${db.photoUrl(m.photo)}" alt="">` : html`<span>${initials(m.name)}</span>`}
-        <div><b class="who">${m.name}</b><span class="job">${m.position}</span><span class="no">${code(m)}</span>${m.valid_until && html`<small>Valid until ${day(m.valid_until)}</small>`}</div></div></div>
-    <div class="card rear"><dl>${fact('ID', code(m))}${fact('Phone', m.phone)}${fact('Blood group', m.blood)}${fact('Joined', m.joined && day(m.joined))}${fact('Address', m.address)}${fact('Emergency', m.emergency)}</dl>
+        <div><b class="who">${m.name}</b><span class="job">${m.position}</span><span class="no">${code(m)}</span>${m.valid_until && html`<small>Valid until ${day(m.valid_until, true)}</small>`}</div></div></div>
+    <div class="card rear"><dl>${fact('ID', code(m))}${fact('Phone', m.phone)}${fact('Blood group', m.blood)}${fact('Joined', m.joined && day(m.joined, true))}${fact('Address', m.address)}${fact('Emergency', m.emergency)}</dl>
       ${m.card && html`<div class="qr">${new Raw(renderSVG(`${location.origin}${location.pathname}#/check/${m.card}`, { border: 0 }))}<small>Scan to check</small></div>`}
       <div class="sign">${o.signature && html`<img src="${db.photoUrl(o.signature)}" alt="">`}<span>${o.signatory}</span><small>Authorised signature</small></div>
       <p>If found, please return to ${o.name}${o.address && `, ${o.address}`}. ${contact}${o.reg_no && ` Regd. No. ${o.reg_no}`}</p></div></div>`;
@@ -415,13 +446,14 @@ const actions = {
   async website() {
     const items = await websiteItems();
     const group = (type, title) => items.some((x) => x.type === type) && html`<h2>${title}</h2>${items.filter((x) => x.type === type).map((x) => html`<label class="check"><input type="checkbox" name="item" value="${x.title}" checked>
-      ${x.photo && html`<img class="thumb" src="website/${x.photo}.jpg" alt="">`}<span>${x.title}</span></label>`)}`;
+      ${x.photo && html`<img class="thumb" src="website/${x.photo}.jpg" alt="">`}<span class="written">${x.title}</span></label>`)}`;
     page('From our website', items.length ? html`<p>Untick anything you do not want. Everyone in the app will see the rest.</p>
       <form data-form="website">${group('notice', 'News')}${group('project', 'Projects')}${group('photo', 'Photos')}<button class="btn wide">Add to the app</button></form>` : empty('Everything from the website is already in the app.'));
     scrollTo(0, 0);
   },
   print: () => (window.NzincAndroid ?? window).print(), // NzincAndroid exists only inside the Android app
   retry: () => location.reload(),
+  language() { localStorage.lang = NE ? 'en' : 'ne'; location.reload(); },
   photo: ({ id }) => go(`photo/${id}`),
   noAlerts() { localStorage.noAlerts = 1; render(); },
   async alertsOn() {
@@ -439,7 +471,7 @@ const actions = {
   async alertsOff() { await disconnectAlerts(); await refresh(); toast('Alerts are off for this device.'); render(); },
   async logout() { await disconnectAlerts().catch(() => {}); await db.signOut(); S = null; signInScreen(); },
   async reset({ id }) {
-    if (!confirm('Reset this password? The member will be signed out everywhere.')) return;
+    if (!confirm(t('Reset this password? The member will be signed out everywhere.'))) return;
     passwordScreen(await db.rpc('reset_password', { member_id: Number(id) }));
   },
   async backup() {
@@ -455,7 +487,7 @@ const actions = {
     toast('Backup saved. It holds private details, so keep it safe. Photos are not included.');
   },
   async delete({ type, id }) {
-    if (!confirm(type === 'project' ? 'Delete this project with its plan, updates and photos? This cannot be undone.' : 'Delete this? This cannot be undone.')) return;
+    if (!confirm(t(type === 'project' ? 'Delete this project with its plan, updates and photos? This cannot be undone.' : 'Delete this? This cannot be undone.'))) return;
     const [table] = FORMS[type];
     const { project_id, file } = S[table].find((r) => r.id === Number(id));
     const files = type === 'project' ? inProject('photos', Number(id)).map((p) => p.file) : file ? [file] : [];
@@ -487,7 +519,7 @@ function render() {
   const [, name = 'home', a, b] = location.hash.split('/');
   const args = ['new', 'edit'].includes(name) ? [a, b] : [Number(a) || undefined];
   const result = Object.hasOwn(screens, name) && screens[name](...args);
-  page(...(result || ['Not found', html`<p>This page does not exist, or you do not have access to it.</p><a class="btn" href="#/home">Go to Home</a>`]));
+  page(...(result || [t('Not found'), html`<p>This page does not exist, or you do not have access to it.</p><a class="btn" href="#/home">Go to Home</a>`]));
   scrollTo(0, 0);
 }
 function go(to) {
@@ -505,7 +537,7 @@ function signInScreen() {
   $app.innerHTML = html`<div class="picture signin-picture"><img src="fish.webp" alt=""></div><main class="signin"><img class="logo" src="icon-192.png" alt=""><div><h1>NZINC</h1><p>Nepal Zebrafish in Nature Center</p></div>
     <form data-form="login"><label>Member ID<input name="id" autocomplete="username" autocapitalize="characters" placeholder="NZINC-0001" required></label>
     <label>Password<input name="password" type="password" autocomplete="current-password" required></label><button class="btn wide">Sign in</button></form>
-    <p class="hint">No ID yet? Ask your NZINC admin to create one for you.</p>${installHint()}</main>`.s;
+    <p class="hint">No ID yet? Ask your NZINC admin to create one for you.</p>${installHint()}${languageButton('btn quiet')}</main>`.s;
 }
 
 // What anyone sees after scanning the QR code on an ID card.
@@ -586,7 +618,7 @@ navigator.serviceWorker?.addEventListener('message', ({ data }) => guard(null, a
 }));
 
 // Phones keep the app open for days, so it checks for new code and new information whenever someone returns to it.
-const CODE = ['./', 'app.js', 'backend.js', 'qr.js', 'config.js', 'style.css', 'icons.svg'];
+const CODE = ['./', 'app.js', 'backend.js', 'qr.js', 'config.js', 'ne.js', 'style.css', 'icons.svg'];
 const codeVersion = async (cache) => String(await Promise.all(CODE.map(async (file) => {
   const res = await fetch(file, { cache });
   if (!res.ok) throw new Error(`${file}: ${res.status}`);

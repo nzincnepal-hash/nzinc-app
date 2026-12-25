@@ -39,6 +39,11 @@ Each member turns them on once per device: their picture at the top right, then 
 two days) or a coming meeting then alerts every active member, including the person who added it. Android alerts come through
 Chrome, because the Android app cannot receive them itself. iPhones need iOS 16.4 or newer and NZINC on the Home Screen.
 
+## Nepali
+
+Each person chooses the language on the sign-in page or in their profile. The Nepali wording is in `docs/ne.js`; correct it
+there. What members write is never translated, and ID cards stay in English.
+
 ## First steps for the admin
 
 1. Tap NZINC at the top left, then Edit details. Check them and add the phone number and who signs ID cards.
