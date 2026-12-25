@@ -1,0 +1,98 @@
+// Tests setup.sql on a local Supabase. See README.md for how to start one.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const { SUPABASE_URL: base = 'http://127.0.0.1:54321', SUPABASE_KEY: key, ADMIN_PASSWORD } = process.env;
+const jpeg = new Blob([Buffer.from('ffd8ffe000104a464946', 'hex')], { type: 'image/jpeg' });
+
+async function call(token, method, path, body) {
+  const res = await fetch(base + path, {
+    method, body: body instanceof Blob || !body ? body : JSON.stringify(body),
+    headers: { apikey: key, Prefer: 'return=representation', 'Content-Type': body instanceof Blob ? body.type : 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
+  });
+  return { status: res.status, data: await res.json().catch(() => null) };
+}
+const login = async (id, password) => (await call('', 'POST', '/auth/v1/token?grant_type=password', { email: `member-${id}@nzinc.invalid`, password })).data.access_token;
+const rpc = (t, name, args = {}) => call(t, 'POST', `/rest/v1/rpc/${name}`, args);
+const add = (t, table, row) => call(t, 'POST', `/rest/v1/${table}?select=id`, row);
+const edit = (t, table, id, row) => call(t, 'PATCH', `/rest/v1/${table}?id=eq.${id}&select=id`, row);
+const del = (t, table, id) => call(t, 'DELETE', `/rest/v1/${table}?id=eq.${id}&select=id`);
+const refused = (r) => assert.ok(r.status >= 400 || r.data?.length === 0, JSON.stringify(r));
+const ok = (r) => { assert.ok(r.status < 300 && r.data?.length !== 0, JSON.stringify(r)); return r.data; };
+
+test('roles, privacy, validation, photos and passwords', async () => {
+  const admin = await login(1, ADMIN_PASSWORD);
+  assert.ok(admin);
+  const last = Math.max(...ok(await rpc(admin, 'state')).members.map((m) => m.id));
+
+  // A stranger who signs up, even with the next member's address, sees nothing and does not block that member.
+  const stranger = (await call('', 'POST', '/auth/v1/signup', { email: `member-${last + 1}@nzinc.invalid`, password: 'stranger-pass' })).data?.access_token;
+  if (stranger) {
+    assert.equal((await rpc(stranger, 'state')).status, 401);
+    refused(await add(stranger, 'photos', { file: `${crypto.randomUUID()}.jpg` }));
+    refused(await call(stranger, 'POST', `/storage/v1/object/photos/${crypto.randomUUID()}.jpg`, jpeg));
+    assert.deepEqual((await call(stranger, 'GET', '/rest/v1/members?select=id')).data, []);
+  }
+  refused(await rpc('', 'state'));
+  refused(await call('', 'GET', '/rest/v1/members?select=id'));
+
+  const a = ok(await rpc(admin, 'create_member', { data: { name: 'Asha', blood: 'O+' } }));
+  const b = ok(await rpc(admin, 'create_member', { data: { name: 'Bina', blood: 'B+' } }));
+  const [asha, bina] = [await login(a.id, a.password), await login(b.id, b.password)];
+  assert.ok(asha && bina);
+
+  // Private details stay private, through state() and through the tables.
+  const seen = ok(await rpc(asha, 'state')).members;
+  assert.equal(seen.find((m) => m.id === a.id).blood, 'O+');
+  assert.ok(!('blood' in seen.find((m) => m.id === b.id)));
+  refused(await call(asha, 'GET', '/rest/v1/members?select=blood'));
+  refused(await call(asha, 'GET', '/rest/v1/members?select=id&blood=eq.B%2B'));
+
+  // Members cannot promote themselves, edit others or do admin work.
+  refused(await edit(asha, 'members', a.id, { admin: true }));
+  refused(await edit(asha, 'members', a.id, { name: 'Other' }));
+  refused(await edit(asha, 'members', a.id, { user_id: null }));
+  refused(await edit(asha, 'members', b.id, { phone: '1' }));
+  refused(await edit(asha, 'org', 1, { name: 'x' }));
+  refused(await add(asha, 'projects', { title: 'x' }));
+  refused(await rpc(asha, 'create_member', { data: { name: 'x' } }));
+  refused(await rpc(asha, 'reset_password', { member_id: b.id }));
+  refused(await call(asha, 'POST', '/rest/v1/rpc/create_login', { member_id: 1 }));
+  refused(await edit(admin, 'members', 1, { admin: false }));
+  ok(await edit(asha, 'members', a.id, { phone: '555' }));
+
+  const [{ id: project }] = ok(await add(admin, 'projects', { title: 'School', starts: '2027-01-02' }));
+  refused(await add(admin, 'projects', { title: ' ' }));
+  refused(await add(admin, 'meetings', { title: 'm', at: '2027-13-01T10:00' }));
+  refused(await add(asha, 'updates', { project_id: project, text: 'Roof', progress: 101 }));
+  refused(await add(asha, 'updates', { project_id: 99999, text: 'Roof', progress: 10 }));
+  refused(await add(asha, 'updates', { project_id: project, text: 'Roof', progress: 10, author_id: b.id }));
+  const [{ id: update }] = ok(await add(asha, 'updates', { project_id: project, text: 'Roof', progress: 60 }));
+  refused(await edit(bina, 'updates', update, { text: 'x' }));
+  refused(await del(bina, 'updates', update));
+
+  // Photo files: JPEG only, private, and only the owner or an admin can delete them.
+  const file = `${crypto.randomUUID()}.jpg`;
+  refused(await call(asha, 'POST', `/storage/v1/object/photos/${crypto.randomUUID()}.jpg`, new Blob(['<svg>'], { type: 'image/svg+xml' })));
+  ok(await call(asha, 'POST', `/storage/v1/object/photos/${file}`, jpeg));
+  ok(await add(asha, 'photos', { file, project_id: project }));
+  assert.ok((await call('', 'GET', `/storage/v1/object/public/photos/${file}`)).status >= 400);
+  assert.ok((await call('', 'GET', `/storage/v1/object/photos/${file}`)).status >= 400);
+  const wipe = async (t) => (await call(t, 'DELETE', '/storage/v1/object/photos', { prefixes: [file] })).data;
+  assert.deepEqual(await wipe(bina), []);
+  ok(await del(admin, 'projects', project));
+  assert.ok(!ok(await rpc(admin, 'state')).photos.some((p) => p.file === file));
+  assert.equal((await wipe(admin)).length, 1);
+
+  // Passwords and deactivation.
+  refused(await rpc(asha, 'change_password', { current: 'wrong', next: 'new-password' }));
+  refused(await rpc(asha, 'change_password', { current: a.password, next: 'short' }));
+  assert.ok((await rpc(asha, 'change_password', { current: a.password, next: 'new-password' })).status < 300);
+  assert.equal(await login(a.id, a.password), undefined);
+  assert.ok(await login(a.id, 'new-password'));
+  const reset = ok(await rpc(admin, 'reset_password', { member_id: b.id }));
+  assert.ok(await login(b.id, reset.password));
+  ok(await edit(admin, 'members', a.id, { active: false }));
+  assert.equal((await rpc(asha, 'state')).status, 401);
+  refused(await add(asha, 'photos', { file }));
+});

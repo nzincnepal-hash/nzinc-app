@@ -1,3 +1,5 @@
+import * as db from './backend.js';
+
 const $app = document.getElementById('app');
 const $toast = document.getElementById('toast');
 let S = null; // everything the server lets this member see
@@ -17,21 +19,10 @@ function toast(message) {
   toastTimer = setTimeout(() => { $toast.className = ''; }, 4000);
 }
 
-async function api(method, url, body) {
-  let res;
-  try {
-    res = await fetch(`/api/${url}`, { method, body: body instanceof Blob || body === undefined ? body : JSON.stringify(body) });
-  } catch {
-    throw new Error('No connection. Check your internet and try again.');
-  }
-  const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && url !== 'login') { S = null; signInScreen(); }
-  if (!res.ok) throw new Error(data.error || 'The server did not answer properly.');
-  return data;
-}
 async function refresh() {
-  S = await api('GET', 'state');
-  for (const m of S.members) m.admin = !!m.admin; // html`` hides false but prints 0
+  const next = await db.rpc('state');
+  await db.signPhotos([next.org.logo, ...next.members.map((m) => m.photo), ...next.photos.map((p) => p.file)].filter(Boolean));
+  S = next;
 }
 
 const pad = (n) => String(n).padStart(4, '0');
@@ -49,7 +40,7 @@ const upcoming = (m) => m.at.slice(0, 10) >= localNow().slice(0, 10);
 const initials = (name) => name.split(/\s+/).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase();
 
 // Re-encoding on the phone keeps uploads small, turns other formats into JPEG and drops the GPS location.
-async function toJpeg(file, max = 1600) {
+async function toJpeg(file, max = 1280) {
   const img = new Image();
   img.src = URL.createObjectURL(file);
   try { await img.decode(); } catch { throw new Error(`"${file.name}" could not be opened as a photo.`); } finally { URL.revokeObjectURL(img.src); }
@@ -59,12 +50,12 @@ async function toJpeg(file, max = 1600) {
   g.fillStyle = '#fff';
   g.fillRect(0, 0, c.width, c.height);
   g.drawImage(img, 0, 0, c.width, c.height);
-  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('The photo could not be prepared.'))), 'image/jpeg', 0.85));
+  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('The photo could not be prepared.'))), 'image/jpeg', 0.8));
 }
 
 // ---------- shared pieces ----------
-const avatar = (m, big) => html`<span class="avatar ${big ? 'big' : ''}">${m.photo ? html`<img src="/photos/${m.photo}" alt="">` : initials(m.name)}</span>`;
-const logo = () => html`<img class="logo" src="${S?.org.logo ? `/photos/${S.org.logo}` : '/icon-192.png'}" alt="">`;
+const avatar = (m, big) => html`<span class="avatar ${big ? 'big' : ''}">${m.photo ? html`<img src="${db.photoUrl(m.photo)}" alt="">` : initials(m.name)}</span>`;
+const logo = () => html`<img class="logo" src="${S?.org.logo ? db.photoUrl(S.org.logo) : 'icon-192.png'}" alt="">`;
 const bar = (n) => html`<div class="bar"><progress max="100" value="${n}" aria-label="Progress"></progress><b>${n}%</b></div>`;
 const empty = (text) => html`<p class="empty">${text}</p>`;
 const fact = (label, value) => value && html`<div><dt>${label}</dt><dd>${value}</dd></div>`;
@@ -79,7 +70,7 @@ const meetingRow = (m) => html`<a class="row" href="#/meeting/${m.id}">
   ${m.project_id && html`<small>${project(m.project_id).title}</small>`}</span></a>`;
 const personRow = (m) => html`<a class="row" href="#/member/${m.id}">${avatar(m)}
   <span class="grow"><b>${m.name}</b><small>${[m.position, !m.active && 'Inactive'].filter(Boolean).join(', ')}</small></span><code>${code(m)}</code></a>`;
-const photoGrid = (list) => html`<div class="photos">${list.map((p) => html`<a href="#/photo/${p.id}"><img loading="lazy" src="/photos/${p.file}" alt="${p.caption || 'Photo'}"></a>`)}</div>`;
+const photoGrid = (list) => html`<div class="photos">${list.map((p) => html`<a href="#/photo/${p.id}"><img loading="lazy" src="${db.photoUrl(p.file)}" alt="${p.caption || 'Photo'}"></a>`)}</div>`;
 
 // ---------- screens ----------
 const screens = {
@@ -142,7 +133,7 @@ const screens = {
     const self = id === S.me;
     const { admin } = me();
     return [m.name, html`<div class="profile">${avatar(m, true)}<div><b>${m.position}</b><code>${code(m)}</code></div></div>
-      ${(self || admin) && html`<div class="actions"><label class="btn quiet">Change photo<input type="file" accept="image/*" data-upload="members/${id}/photo"></label>
+      ${(self || admin) && html`<div class="actions"><label class="btn quiet">Change photo<input type="file" accept="image/*" data-upload="members" data-id="${id}"></label>
         <a class="btn quiet" href="#/edit/member/${id}">Edit profile</a><a class="btn quiet" href="#/cards/${id}">ID card</a></div>`}
       <p class="prose">${m.bio}</p>
       <dl>${fact('Phone', m.phone && html`<a href="tel:${m.phone}">${m.phone}</a>`)}${fact('Email', m.email && html`<a href="mailto:${m.email}">${m.email}</a>`)}${fact('Affiliation', m.affiliation)}${fact('Education', m.education)}${fact('Interests', m.interests)}${fact('Joined', m.joined && day(m.joined))}
@@ -153,14 +144,14 @@ const screens = {
   photos: () => ['Photos', html`${add('photo', 'Add photos')}${S.photos.length ? photoGrid(S.photos) : empty('No photos yet.')}`],
   photo(id) {
     const p = S.photos.find((x) => x.id === id);
-    return p && [p.caption || 'Photo', html`<img class="full" src="/photos/${p.file}" alt="${p.caption || 'Photo'}">
+    return p && [p.caption || 'Photo', html`<img class="full" src="${db.photoUrl(p.file)}" alt="${p.caption || 'Photo'}">
       <dl>${fact('Added by', member(p.author_id).name)}${fact('Date', day(p.created))}${fact('Project', p.project_id && html`<a href="#/project/${p.project_id}">${project(p.project_id).title}</a>`)}</dl>
       ${canEdit(p) && html`<a class="btn quiet" href="#/edit/photo/${id}">Edit or delete</a>`}`];
   },
   org() {
     const o = S.org;
     return ['Organization', html`<section class="hero">${logo()}<div><h1>${o.name}</h1><p>${o.full_name}</p></div></section>
-      ${me().admin && html`<div class="actions"><a class="btn quiet" href="#/edit/org/1">Edit details</a><label class="btn quiet">Change logo<input type="file" accept="image/*" data-upload="org/logo"></label></div>`}
+      ${me().admin && html`<div class="actions"><a class="btn quiet" href="#/edit/org/1">Edit details</a><label class="btn quiet">Change logo<input type="file" accept="image/*" data-upload="org" data-id="1"></label><button class="btn quiet" data-do="backup">Download backup</button></div>`}
       <p class="prose">${o.about}</p>
       <dl>${fact('Registration no.', o.reg_no)}${fact('Address', o.address)}${fact('Phone', o.phone)}${fact('Email', o.email)}${fact('Website', /^https?:\/\//.test(o.website) ? html`<a href="${o.website}" rel="noopener" target="_blank">${o.website}</a>` : o.website)}${fact('ID cards signed by', o.signatory)}</dl>`];
   },
@@ -190,7 +181,7 @@ const idCard = (m) => {
   const contact = [o.phone, o.email, o.website].filter(Boolean).join('  ');
   return html`<div class="pair">
     <div class="card"><header>${logo()}<div><b>${o.name}</b><small>${o.full_name}</small></div></header>
-      <div class="face">${m.photo ? html`<img src="/photos/${m.photo}" alt="">` : html`<span>${initials(m.name)}</span>`}
+      <div class="face">${m.photo ? html`<img src="${db.photoUrl(m.photo)}" alt="">` : html`<span>${initials(m.name)}</span>`}
         <div><b class="who">${m.name}</b><span class="job">${m.position}</span><span class="no">${code(m)}</span>${m.valid_until && html`<small>Valid until ${day(m.valid_until)}</small>`}</div></div></div>
     <div class="card rear"><dl>${fact('Phone', m.phone)}${fact('Blood group', m.blood)}${fact('Address', m.address)}${fact('Emergency', m.emergency)}</dl>
       <div class="sign"><span>${o.signatory}</span><small>Authorised signature</small></div>
@@ -230,7 +221,7 @@ function formScreen(type, id, projectId) {
   if (!FORMS[type]) return;
   const [table, noun, fields] = FORMS[type];
   const { admin } = me();
-  const row = id ? (table === 'org' ? S.org : S[table].find((r) => r.id === id)) : { project_id: projectId, status: 'Planned', active: 1, progress: projectId ? progress(projectId) : 0 };
+  const row = id ? (table === 'org' ? S.org : S[table].find((r) => r.id === id)) : { project_id: projectId, status: 'Planned', active: true, progress: projectId ? progress(projectId) : 0 };
   const allowed = admin || (id ? row?.author_id === S.me || (type === 'member' && id === S.me) : ['photo', 'update'].includes(type));
   if (!row || !allowed) return;
   return [`${id ? 'Edit' : 'New'} ${noun}`, html`<form data-form="${type}" data-id="${id}">
@@ -243,17 +234,16 @@ function formScreen(type, id, projectId) {
 async function submit(form) {
   const { form: type, id } = form.dataset;
   const data = Object.fromEntries(new FormData(form));
-  if (type === 'login') { await api('POST', 'login', data); await refresh(); history.replaceState(null, '', '#/home'); return render(); }
-  if (type === 'password') { await api('POST', 'password', data); toast('Password changed.'); return go(`member/${S.me}`); }
+  if (type === 'login') { await db.signIn(data.id, data.password); await refresh(); history.replaceState(null, '', '#/home'); return render(); }
+  if (type === 'password') { await db.rpc('change_password', data); toast('Password changed.'); return go(`member/${S.me}`); }
   if (type === 'photo' && !id) {
-    const query = new URLSearchParams({ caption: data.caption, project: data.project_id });
     const { files } = form.elements;
     const list = [...files.files];
     let sent = 0;
     try {
       for (const f of list) {
         toast(`Uploading photo ${sent + 1} of ${list.length}`);
-        await api('POST', `photos?${query}`, await toJpeg(f));
+        await db.insert('photos', { file: await db.upload(await toJpeg(f)), caption: data.caption.trim() || null, project_id: Number(data.project_id) || null });
         sent++;
       }
     } catch (e) {
@@ -273,16 +263,20 @@ async function submit(form) {
     const input = form.elements[name];
     if (!input) continue;
     const numeric = kind === 'number' || ['projects', 'members'].includes(source);
-    body[name] = kind === 'checkbox' ? Number(input.checked) : numeric && input.value !== '' ? Number(input.value) : input.value;
+    const text = input.value.trim();
+    body[name] = kind === 'checkbox' ? input.checked : text === '' ? null : numeric ? Number(text) : text;
   }
   const [table] = FORMS[type];
-  if (type === 'task' && !id) body.done = 0;
-  const saved = await api(id ? 'PATCH' : 'POST', id ? `${table}/${id}` : table, body);
+  if (type === 'member' && !id) {
+    const created = await db.rpc('create_member', { data: body });
+    await refresh();
+    return passwordScreen(created);
+  }
+  const savedId = id ? await db.update(table, id, body) ?? id : await db.insert(table, body);
   await refresh();
-  if (type === 'member' && !id) return passwordScreen(saved);
   toast('Saved.');
   const target = { task: `project/${body.project_id}`, update: `project/${body.project_id}`, org: 'org' }[type];
-  go(target ?? `${type}/${id || saved.id}`);
+  go(target ?? `${type}/${savedId}`);
 }
 
 const passwordScreen = ({ id, password }) => page('Sign-in details', html`<p>Give these to ${member(id).name}. The password is shown only once, so write it down now.</p>
@@ -291,16 +285,28 @@ const passwordScreen = ({ id, password }) => page('Sign-in details', html`<p>Giv
 
 const actions = {
   print: () => window.print(),
-  async logout() { await api('POST', 'logout'); S = null; signInScreen(); },
+  retry: () => location.reload(),
+  async logout() { await db.signOut(); S = null; signInScreen(); },
   async reset({ id }) {
     if (!confirm('Reset this password? The member will be signed out everywhere.')) return;
-    passwordScreen(await api('POST', `members/${id}/password`));
+    passwordScreen(await db.rpc('reset_password', { member_id: Number(id) }));
+  },
+  async backup() {
+    await refresh();
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' }));
+    link.download = `nzinc-backup-${localNow().slice(0, 10)}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60e3);
+    toast('Backup saved. It holds private details, so keep it safe. Photos are not included.');
   },
   async delete({ type, id }) {
     if (!confirm(type === 'project' ? 'Delete this project with its plan, updates and photos? This cannot be undone.' : 'Delete this? This cannot be undone.')) return;
     const [table] = FORMS[type];
-    const { project_id } = S[table].find((r) => r.id === Number(id));
-    await api('DELETE', `${table}/${id}`);
+    const { project_id, file } = S[table].find((r) => r.id === Number(id));
+    const files = type === 'project' ? inProject('photos', Number(id)).map((p) => p.file) : file ? [file] : [];
+    await db.remove(table, id);
+    await db.removeFiles(files);
     await refresh();
     toast('Deleted.');
     go(project_id ? `project/${project_id}` : `${type}s`);
@@ -336,20 +342,25 @@ function go(to) {
 }
 function signInScreen() {
   document.title = 'NZINC';
-  $app.innerHTML = html`<main class="signin"><img class="logo" src="/icon-192.png" alt=""><div><h1>NZINC</h1><p>Nepal Zebrafish in Nature Center</p></div>
+  $app.innerHTML = html`<main class="signin"><img class="logo" src="icon-192.png" alt=""><div><h1>NZINC</h1><p>Nepal Zebrafish in Nature Center</p></div>
     <form data-form="login"><label>Member ID<input name="id" autocomplete="username" autocapitalize="characters" placeholder="NZINC-0001" required></label>
     <label>Password<input name="password" type="password" autocomplete="current-password" required></label><button class="btn wide">Sign in</button></form>
     <p class="hint">No ID yet? Ask your NZINC admin to create one for you.</p></main>`.s;
+}
+
+function failed(e) {
+  if (e instanceof db.SignedOut) { db.forget(); S = null; signInScreen(); }
+  toast(e.message);
 }
 
 // Runs a task once at a time per control and shows any error to the user.
 async function guard(control, work) {
   if (control?.disabled) return;
   if (control) control.disabled = true;
-  try { await work(); } catch (e) { toast(e.message); } finally { if (control) control.disabled = false; }
+  try { await work(); } catch (e) { failed(e); } finally { if (control) control.disabled = false; }
 }
 
-addEventListener('hashchange', () => { if (S) { render(); refresh().then(() => { if (!document.querySelector('form, .secret, #search')) { const y = scrollY; render(); scrollTo(0, y); } }).catch(() => {}); } });
+addEventListener('hashchange', () => { if (S) { render(); refresh().then(() => { if (!document.querySelector('form, .secret, #search')) { const y = scrollY; render(); scrollTo(0, y); } }).catch((e) => { if (e instanceof db.SignedOut) failed(e); }); } });
 document.addEventListener('submit', (e) => {
   e.preventDefault();
   guard(e.target.querySelector('button:not([type])'), () => submit(e.target));
@@ -361,14 +372,18 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', (e) => {
   const el = e.target;
   if (el.dataset.task) guard(el, async () => {
-    try { await api('PATCH', `tasks/${el.dataset.task}`, { done: Number(el.checked) }); } catch (err) { el.checked = !el.checked; throw err; }
-    S.tasks.find((t) => t.id === Number(el.dataset.task)).done = Number(el.checked);
+    try { await db.update('tasks', el.dataset.task, { done: el.checked }); } catch (err) { el.checked = !el.checked; throw err; }
+    S.tasks.find((t) => t.id === Number(el.dataset.task)).done = el.checked;
   });
   if (el.dataset.upload && el.files[0]) guard(el, async () => {
     toast('Uploading photo');
     const [file] = el.files;
     el.value = ''; // lets the same photo be picked again after a failure
-    await api('POST', el.dataset.upload, await toJpeg(file, 1000));
+    const { upload: table, id } = el.dataset;
+    const column = table === 'org' ? 'logo' : 'photo';
+    const old = (table === 'org' ? S.org : member(Number(id)))[column];
+    await db.update(table, id, { [column]: await db.upload(await toJpeg(file, 1000)) });
+    if (old) await db.removeFiles([old]);
     await refresh();
     toast('Photo saved.');
     render();
@@ -381,7 +396,12 @@ document.addEventListener('input', (e) => {
   document.getElementById('list').innerHTML = (found.length ? html`${found.map(personRow)}` : empty('No one matches that search.')).s;
 });
 
-refresh().then(render).catch((e) => {
-  signInScreen();
-  if (e.message !== 'Please sign in.') toast(e.message);
-});
+if (!db.configured) $app.innerHTML = '<main><h1>Almost ready</h1><p>The free database is not connected yet. See README.md.</p></main>';
+else if (!db.signedIn()) signInScreen();
+else {
+  refresh().then(render).catch((e) => {
+    if (e instanceof db.SignedOut) return failed(e);
+    $app.innerHTML = '<main><h1>NZINC</h1><button class="btn" data-do="retry">Try again</button></main>';
+    toast(e.message);
+  });
+}

@@ -5,31 +5,21 @@ Nepal Zebrafish in Nature Center, Bharatpur-7, Chitwan.
 One app for iPhone and Android: projects (details, plan, meetings, progress, photos), a meeting schedule,
 member profiles, sign-in with ID and password, and printable ID cards.
 
-## Try it on a computer
+The screens (`docs/`) run on GitHub Pages. Members, photos and sign-in are in a free Supabase project (`supabase/setup.sql`).
 
-Install Node.js 22.13 or newer, open a terminal in this folder and run:
+## Put it online for free
 
-```bash
-npm start
-```
+1. Sign up at https://supabase.com and create a project named `nzinc` on the **Free** plan. Choose a region near Nepal
+   (Mumbai or Singapore) and save the database password somewhere safe.
+2. Open `supabase/setup.sql` here on GitHub and use the copy button. In Supabase open **SQL Editor**, paste, and press **Run**.
+   If it warns about the query, confirm. The result shows the first ID and password: write them down now.
+3. In Supabase, find the **Project URL** and the **Publishable key** (Project Settings, API Keys) and put them in `docs/config.js`.
+   These two are safe to publish. Never put the **secret** or **service_role** key or a password in this repository.
+4. In this repository: Settings, Pages, Deploy from a branch, `main`, `/docs`, Save.
+5. Open https://nzincnepal-hash.github.io/nzinc-app/ and sign in.
 
-The first start prints an admin ID and password. Open http://localhost:3000 and sign in.
-
-## Put it online with Render
-
-`render.yaml` sets up the server, the persistent disk and HTTPS for you.
-
-1. This code is in https://github.com/nzincnepal-hash/nzinc-app. Never put passwords, member data or ID documents in it.
-2. Sign up at https://render.com with the `nzincnepal-hash` GitHub account and add a payment card.
-3. Choose New, then Blueprint, and pick the repository.
-4. Enter a strong `ADMIN_PASSWORD` when asked (12 characters or more), then Apply.
-5. Open the web address Render shows. Sign in with ID `NZINC-0001` and that password.
-
-To use app.nzinc.org.np: in Render open the service, Settings, Custom Domains, and add `app.nzinc.org.np`.
-Then create the CNAME record Render shows, where the nzinc.org.np domain is managed.
-
-Any other host that runs a Dockerfile also works. Attach a persistent disk at `/data`: without it, every restart
-deletes all data. Run one copy only.
+Optional: in Supabase, Authentication, Sign In / Providers, turn off "Allow new users to sign up". Outsiders who sign up
+cannot see or change anything either way.
 
 ## Put it on phones
 
@@ -52,8 +42,20 @@ deletes all data. Run one copy only.
 | Address, blood group, emergency contact | Own | Everyone |
 | Projects, plans, meetings, members, organization details | No | Yes |
 
-## Backup and recovery
+## Backup, limits and recovery
 
-- Stop the app and copy the whole data folder (`/data` online, `data` on a computer). It holds everything.
-- Admin locked out: run `node server.js reset-password 1` on the server.
-- Run the tests with `npm test`.
+- **The free plan has no backups.** Once a week, an admin should tap NZINC, then Download backup. The file holds all
+  members' private details, so keep it safe. It does not include photos.
+- The free plan has about 1 GB for photos, roughly 5,000. It pauses after about a week without use: an admin then signs in
+  to Supabase and restores the project. Nothing is lost.
+- Admin locked out: run `select private.set_password((select user_id from members where id = 1), 'a-new-password');`
+  in the Supabase SQL Editor.
+
+## Test
+
+With Docker running, in an empty folder: `npx supabase init`, `npx supabase start`, then run `setup.sql` with `psql -1 -f`
+on the database address it prints. Then:
+
+```bash
+SUPABASE_KEY=<publishable key> ADMIN_PASSWORD=<from setup.sql> node --test test/
+```
