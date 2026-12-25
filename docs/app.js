@@ -63,6 +63,7 @@ const fact = (label, value) => value && html`<div><dt>${label}</dt><dd>${value}<
 const link = (to, name, label, kind = 'quiet') => html`<a class="btn ${kind}" href="#/${to}">${icon(name)}${label}</a>`;
 const editLink = (type, id) => me().admin && link(`edit/${type}/${id}`, 'pencil', 'Edit');
 const add = (type, label, id = '') => link(`new/${type}/${id}`, 'plus', label);
+const linked = (text) => text.split(/(https?:\/\/\S+)/).map((s, i) => (i % 2 ? html`<a href="${s}" rel="noopener" target="_blank">${s}</a>` : s));
 const status = (p) => html`<span class="chip" data-status="${p.status}">${p.status}</span>`;
 const cover = (p) => {
   const photo = inProject('photos', p.id)[0];
@@ -109,7 +110,7 @@ const screens = {
     const n = S.notices?.find((x) => x.id === id);
     return n && [n.title, html`<p class="hint">${member(n.author_id).name}, ${day(n.created)}</p>
       ${n.file && html`<img class="full" src="${db.photoUrl(n.file)}" alt="">`}
-      <section><p class="prose">${n.text}</p>${editLink('notice', id)}</section>`];
+      <section><p class="prose">${linked(n.text)}</p>${editLink('notice', id)}</section>`];
   },
   projects() {
     return ['Projects', html`${me().admin && add('project', 'New project')}
@@ -186,7 +187,8 @@ const screens = {
     return ['Create', html`<div class="choices">${item('photo', 'camera', 'Photos', 'For a project or the gallery')}
       ${S.projects.length > 0 && item('update', 'trending-up', 'Progress update', 'How far a project has come')}
       ${me().admin && html`${S.notices && item('notice', 'megaphone', 'Notice or news', 'An announcement for everyone')}${item('project', 'folder-kanban', 'Project', 'Details, dates and lead')}${item('meeting', 'calendar-days', 'Meeting', 'Date, place and agenda')}
-      ${S.projects.length > 0 && item('task', 'list-checks', 'Plan step', 'A task with a due date')}${item('member', 'user-plus', 'Member', 'Profile, ID and password')}`}</div>`];
+      ${S.projects.length > 0 && item('task', 'list-checks', 'Plan step', 'A task with a due date')}${item('member', 'user-plus', 'Member', 'Profile, ID and password')}
+      ${S.notices && html`<button data-do="website">${icon('download')}<b>From our website</b><small>News, projects and photos from nzinc.org.np</small></button>`}`}</div>`];
   },
   cards(id) {
     const { admin } = me();
@@ -259,8 +261,41 @@ function formScreen(type, id, projectId) {
     ${id && !['member', 'org'].includes(type) && html`<button type="button" class="btn danger wide" data-do="delete" data-type="${type}" data-id="${id}">Delete</button>`}</form>`];
 }
 
+// The public news, projects and photos of nzinc.org.np, copied into docs/website by hand.
+const inApp = (x) => ({ notice: S.notices, project: S.projects, photo: S.photos }[x.type].some((r) => (r.title ?? r.caption) === x.title));
+const websiteItems = async () => {
+  const res = await fetch('website/pack.json');
+  if (!res.ok) throw new Error('The website news could not be loaded. Try again.');
+  await refresh();
+  return (await res.json()).filter((x) => !inApp(x));
+};
+async function addWebsiteItems(form) {
+  const chosen = new FormData(form).getAll('item');
+  const list = (await websiteItems()).filter((x) => chosen.includes(x.title));
+  let added = 0;
+  try {
+    for (const x of list) {
+      toast(`Adding ${added + 1} of ${list.length}`);
+      let file = null;
+      if (x.photo) {
+        const res = await fetch(`website/${x.photo}.jpg`);
+        if (!res.ok) throw new Error('A photo could not be loaded.');
+        file = await db.upload(await res.blob());
+      }
+      if (x.type === 'notice') await db.insert('notices', { title: x.title, text: x.text, file });
+      if (x.type === 'project') await db.insert('projects', { title: x.title, details: x.text, status: 'Active' });
+      if (x.type === 'photo') await db.insert('photos', { caption: x.title, file });
+      added++;
+    }
+  } catch (e) { throw new Error(`${added} of ${list.length} added. ${e.message} Press the button again to add the rest.`); }
+  await refresh();
+  toast(`${added} added.`);
+  go('home');
+}
+
 async function submit(form) {
   const { form: type, id } = form.dataset;
+  if (type === 'website') return addWebsiteItems(form);
   const data = Object.fromEntries(new FormData(form));
   if (type === 'login') { await db.signIn(data.id, data.password); await refresh(); history.replaceState(null, '', '#/home'); return render(); }
   if (type === 'password') { await db.rpc('change_password', data); toast('Password changed.'); return go(`member/${S.me}`); }
@@ -317,6 +352,14 @@ const passwordScreen = ({ id, password }) => page('Sign-in details', html`<p>Giv
   <p class="hint">They can choose their own password after signing in.</p><a class="btn wide" href="#/member/${id}">Done</a>`);
 
 const actions = {
+  async website() {
+    const items = await websiteItems();
+    const group = (type, title) => items.some((x) => x.type === type) && html`<h2>${title}</h2>${items.filter((x) => x.type === type).map((x) => html`<label class="check"><input type="checkbox" name="item" value="${x.title}" checked>
+      ${x.photo && html`<img class="thumb" src="website/${x.photo}.jpg" alt="">`}<span>${x.title}</span></label>`)}`;
+    page('From our website', items.length ? html`<p>Untick anything you do not want. Everyone in the app will see the rest.</p>
+      <form data-form="website">${group('notice', 'News')}${group('project', 'Projects')}${group('photo', 'Photos')}<button class="btn wide">Add to the app</button></form>` : empty('Everything from the website is already in the app.'));
+    scrollTo(0, 0);
+  },
   print: () => (window.NzincAndroid ?? window).print(), // NzincAndroid exists only inside the Android app
   retry: () => location.reload(),
   async logout() { await db.signOut(); S = null; signInScreen(); },
