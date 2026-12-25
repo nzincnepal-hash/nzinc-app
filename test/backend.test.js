@@ -110,6 +110,19 @@ test('roles, privacy, validation, photos and passwords', async () => {
   assert.equal(await alertsOf(bina), 0);
   for (const t of ['', admin]) for (const [name, args] of [['take_alert', { alert: crypto.randomUUID() }], ['drop_devices', { endpoints: [] }], ['alert_setup', { url: 'x', public_key: 'x', private_key: 'x' }]]) assert.ok((await rpc(t, name, args)).status >= 400, name);
 
+  // Meeting replies: each member answers only for themselves, and only before the meeting is over.
+  const day = (n) => new Date(Date.now() + n * 86400e3).toISOString().slice(0, 16);
+  const [soon, over] = [ok(await add(admin, 'meetings', { title: 'Soon', at: day(3) }))[0].id, ok(await add(admin, 'meetings', { title: 'Over', at: day(-3) }))[0].id];
+  const replies = async () => ok(await rpc(bina, 'state')).replies.filter((r) => r.meeting_id === soon);
+  assert.equal((await rpc(asha, 'reply', { meeting: soon, coming: true })).status, 204);
+  assert.deepEqual(await replies(), [{ meeting_id: soon, member_id: a.id, coming: true }]);
+  assert.equal((await rpc(asha, 'reply', { meeting: soon, coming: false })).status, 204);
+  assert.deepEqual(await replies(), [{ meeting_id: soon, member_id: a.id, coming: false }]);
+  refused(await rpc('', 'reply', { meeting: soon, coming: true }));
+  for (const args of [{ meeting: over, coming: true }, { meeting: 999999, coming: true }, { meeting: soon, coming: null }]) refused(await rpc(asha, 'reply', args));
+  ok(await del(admin, 'meetings', soon));
+  assert.deepEqual(await replies(), []);
+
   // Photo files: JPEG only, private, and only the owner or an admin can delete them.
   const file = `${crypto.randomUUID()}.jpg`;
   refused(await call(asha, 'POST', `/storage/v1/object/photos/${crypto.randomUUID()}.jpg`, new Blob(['<svg>'], { type: 'image/svg+xml' })));

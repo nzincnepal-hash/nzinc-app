@@ -138,10 +138,19 @@ const seeAll = (to) => html`<a href="#/${to}">See all</a>`;
 
 const projectCard = (p) => html`<a class="project" href="#/project/${p.id}">${cover(p)}
   <span>${status(p)}<b>${p.title}</b>${p.location && html`<small>${icon('map-pin')}${p.location}</small>`}${projectBar(p.id)}</span></a>`;
+// Who answered yes or no, or null for those who have not answered. Missing until supabase/replies.sql has been run.
+const answered = (id, coming) => S.members.filter((m) => m.active && (S.replies.find((r) => r.meeting_id === id && r.member_id === m.id)?.coming ?? null) === coming);
+const attendance = (m) => {
+  const mine = S.replies.find((r) => r.meeting_id === m.id && r.member_id === S.me)?.coming;
+  const choice = (coming, name, label) => html`<button class="btn ${mine === coming ? '' : 'quiet'}" data-do="reply" data-id="${m.id}" data-coming="${coming}" aria-pressed="${mine === coming}">${icon(name)}${label}</button>`;
+  const group = (label, list) => list.length > 0 && html`<div><dt>${label} (${list.length})</dt><dd>${list.map((x) => x.name).join(', ')}</dd></div>`;
+  return section(upcoming(m) ? 'Will you attend?' : 'Attendance', '', html`${upcoming(m) && html`<div class="actions">${choice(true, 'check', 'I will attend')}${choice(false, 'x', 'I cannot attend')}</div>`}
+    <dl>${group('Attending', answered(m.id, true))}${group('Not attending', answered(m.id, false))}${me().admin && group('No answer yet', answered(m.id, null))}</dl>`);
+};
 const meetingRow = (m) => html`<a class="row" href="#/meeting/${m.id}">
   <time class="date" datetime="${m.at}">${month(new Date(m.at))}<b>${Number(m.at.slice(8, 10))}</b></time>
   <span class="grow"><b>${m.title}</b><small>${icon('clock')}${time(m.at)}</small>${m.place && html`<small>${icon('map-pin')}${m.place}</small>`}
-  ${m.project_id && html`<small>${icon('folder-kanban')}${project(m.project_id).title}</small>`}</span>${icon('chevron-right')}</a>`;
+  ${m.project_id && html`<small>${icon('folder-kanban')}${project(m.project_id).title}</small>`}${S.replies && answered(m.id, true).length > 0 && html`<small>${icon('users')}${answered(m.id, true).length} attending</small>`}</span>${icon('chevron-right')}</a>`;
 const noticeRow = (n) => html`<a class="row" href="#/notice/${n.id}">${n.file ? html`<img class="thumb" loading="lazy" src="${db.photoUrl(n.file)}" alt="">` : html`<span class="thumb">${icon('megaphone')}</span>`}
   <span class="grow"><b>${n.title}</b><span class="excerpt">${n.text}</span><small>${day(n.date ?? n.created)}${Date.now() - new Date(n.date ?? n.created) < 3 * 86400e3 && html` <span class="chip">New</span>`}</small></span></a>`;
 const personRow = (m) => html`<a class="row" href="#/member/${m.id}">${avatar(m)}
@@ -211,6 +220,7 @@ const screens = {
     const m = S.meetings.find((x) => x.id === id);
     return m && [m.title, html`
       <section><dl>${fact('Date', day(m.at))}${fact('Time', time(m.at))}${fact('Place', m.place)}${fact('Project', m.project_id && html`<a href="#/project/${m.project_id}">${project(m.project_id).title}</a>`)}</dl>${editLink('meeting', id)}</section>
+      ${S.replies && (upcoming(m) || S.replies.some((r) => r.meeting_id === id)) && attendance(m)}
       ${section('Agenda', '', m.agenda ? html`<p class="prose">${m.agenda}</p>` : empty('No agenda yet.', 'file-text'))}
       ${section('Minutes', '', m.minutes ? html`<p class="prose">${m.minutes}</p>` : empty('No minutes yet.', 'file-text'))}`];
   },
@@ -452,6 +462,14 @@ const actions = {
     scrollTo(0, 0);
   },
   print: () => (window.NzincAndroid ?? window).print(), // NzincAndroid exists only inside the Android app
+  async reply({ id, coming }) {
+    await db.rpc('reply', { meeting: Number(id), coming: coming === 'true' });
+    await refresh();
+    toast('Your answer is saved.');
+    const y = scrollY;
+    render();
+    scrollTo(0, y);
+  },
   retry: () => location.reload(),
   language() { localStorage.lang = NE ? 'en' : 'ne'; location.reload(); },
   photo: ({ id }) => go(`photo/${id}`),

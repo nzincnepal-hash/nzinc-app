@@ -16,7 +16,7 @@ The screens (`docs/`) run on GitHub Pages. Members, photos and sign-in are in a 
    Then do the same with `supabase/notices.sql`, which adds notices and news, and then with
    `supabase/cards-and-dates.sql`, which adds notice dates and the signature and QR code on ID cards.
    For phone alerts, run `supabase/alerts.sql`, then deploy `supabase/functions/alerts` with "Verify JWT" off and open
-   `https://<project>.supabase.co/functions/v1/alerts` once.
+   `https://<project>.supabase.co/functions/v1/alerts` once. Last, run `supabase/replies.sql` for meeting replies.
 3. In Supabase, find the **Project URL** and the **Publishable key** (Project Settings, API Keys) and put them in `docs/config.js`.
    These two are safe to publish. Never put the **secret** or **service_role** key or a password in this repository.
 4. In this repository: Settings, Pages, Deploy from a branch, `main`, `/ (root)`, Save.
@@ -55,6 +55,7 @@ there. What members write is never translated, and ID cards stay in English.
 | | Member | Admin |
 |---|---|---|
 | See notices, projects, meetings, photos, names, phones, emails | Yes | Yes |
+| Say if they will attend a meeting, and see who else will | Yes | Yes, and who has not answered |
 | Add photos and progress updates; change or delete their own | Yes | Yes |
 | Edit profile and photo, print ID card | Own | Everyone |
 | Address, blood group, emergency contact | Own | Everyone |
@@ -73,7 +74,7 @@ Anyone who scans the QR code on an ID card sees the name, position, ID and wheth
 
 ## Test
 
-With Docker running, in an empty folder: `npx supabase init`, `npx supabase start`, then run `setup.sql`, `notices.sql`, `cards-and-dates.sql` and `alerts.sql` with `psql -1 -f`
+With Docker running, in an empty folder: `npx supabase init`, `npx supabase start`, then run `setup.sql`, `notices.sql`, `cards-and-dates.sql`, `alerts.sql` and `replies.sql` with `psql -1 -f`
 on the database address it prints. Then:
 
 ```bash

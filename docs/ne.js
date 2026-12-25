@@ -14,6 +14,7 @@ export const words = {
   Plan: 'योजना', 'Add step': 'चरण थप्नुहोस्', 'Edit step': 'चरण सम्पादन', 'No steps in the plan yet.': 'योजनामा अहिलेसम्म कुनै चरण छैन।', 'Add update': 'प्रगति थप्नुहोस्', 'Edit update': 'प्रगति सम्पादन',
   'No progress reported yet.': 'अहिलेसम्म प्रगति लेखिएको छैन।', 'Add meeting': 'बैठक थप्नुहोस्', 'No meetings for this project.': 'यो परियोजनाको कुनै बैठक छैन।', Photos: 'फोटो', Photo: 'फोटो',
   'Coming up': 'आगामी', Past: 'विगतका', Date: 'मिति', Time: 'समय', Place: 'स्थान', Project: 'परियोजना', Agenda: 'कार्यसूची', 'No agenda yet.': 'अहिलेसम्म कार्यसूची छैन।', Minutes: 'बैठकको निर्णय', 'No minutes yet.': 'अहिलेसम्म निर्णय लेखिएको छैन।',
+  'Will you attend?': 'तपाईं आउनुहुन्छ?', Attendance: 'उपस्थिति', 'I will attend': 'म आउँछु', 'I cannot attend': 'म आउन सक्दिनँ', 'Your answer is saved.': 'तपाईंको जवाफ सेभ भयो।', 'This meeting is over or no longer exists.': 'यो बैठक सकियो वा अब छैन।',
   // people, organization, photos and ID cards
   'Print all ID cards': 'सबै परिचयपत्र छाप्नुहोस्', 'Search by name, position or ID': 'नाम, पद वा ID ले खोज्नुहोस्', 'Search people': 'सदस्य खोज्नुहोस्', 'No one matches that search.': 'त्यस्तो कोही भेटिएन।',
   Affiliation: 'आबद्धता', Education: 'शिक्षा', Interests: 'रुचि', Joined: 'सदस्यता मिति', Phone: 'फोन', Email: 'इमेल', Address: 'ठेगाना', 'Blood group': 'रक्त समूह', 'Emergency contact': 'आपतकालीन सम्पर्क', 'Card valid until': 'परिचयपत्र मान्य अवधि',
@@ -54,6 +55,7 @@ export const words = {
 export const months = ['जनवरी', 'फेब्रुअरी', 'मार्च', 'अप्रिल', 'मे', 'जुन', 'जुलाई', 'अगस्ट', 'सेप्टेम्बर', 'अक्टोबर', 'नोभेम्बर', 'डिसेम्बर'];
 // Sentences with a name, date or number inside.
 export const patterns = [
+  [/^(\d+) attending$/, '$1 जना आउने'], [/^Attending \((\d+)\)$/, 'आउने ($1)'], [/^Not attending \((\d+)\)$/, 'नआउने ($1)'], [/^No answer yet \((\d+)\)$/, 'जवाफ नदिएका ($1)'],
   [/^(.+), posted by (.+)$/, '$1, राख्ने: $2'], [/^Due (.+)$/, 'म्याद $1'], [/^(\d+) of (\d+)$/, '$2 मध्ये $1'],
   [/^Uploading photo (\d+) of (\d+)$/, 'फोटो पठाउँदै: $2 मध्ये $1'], [/^Adding (\d+) of (\d+)$/, 'थप्दै: $2 मध्ये $1'], [/^(\d+) added\.$/, '$1 थपियो।'], [/^(\d+) photos added\.$/, '$1 फोटो थपिए।'],
   [/^"(.+)" could not be opened as a photo\.$/, '“$1” फोटोका रूपमा खुलेन।'], [/^Give these to (.+)\. The password is shown only once, so write it down now\.$/, 'यो $1 लाई दिनुहोस्। पासवर्ड एक पटक मात्र देखिन्छ, अहिले नै टिप्नुहोस्।'],
