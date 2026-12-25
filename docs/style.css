@@ -61,6 +61,10 @@ section > .btn { justify-self: start; }
 section > header + .row, section > .row:first-child { border-top: 0; padding-top: 0; }
 .row > .i { color: var(--muted); }
 .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.thumb { width: 64px; height: 64px; flex: none; border-radius: 12px; object-fit: cover; }
+span.thumb { display: grid; place-items: center; background: var(--leaf-soft); color: var(--leaf); }
+.excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: .95rem; }
+.row .chip { margin-left: 6px; }
 .date { width: 54px; flex: none; padding: 7px 0; border-radius: 12px; text-align: center; line-height: 1.15; font-size: .8rem; font-weight: 600; background: var(--blue-soft); color: var(--blue); }
 .date b { display: block; font-size: 1.4rem; font-weight: 700; color: var(--ink); }
 .empty { display: flex; align-items: center; gap: 12px; color: var(--muted); }

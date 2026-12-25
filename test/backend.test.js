@@ -1,4 +1,4 @@
-// Tests setup.sql on a local Supabase. See README.md for how to start one.
+// Tests setup.sql and notices.sql on a local Supabase. See README.md for how to start one.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -70,6 +70,20 @@ test('roles, privacy, validation, photos and passwords', async () => {
   const [{ id: update }] = ok(await add(asha, 'updates', { project_id: project, text: 'Roof', progress: 60 }));
   refused(await edit(bina, 'updates', update, { text: 'x' }));
   refused(await del(bina, 'updates', update));
+
+  // Notices: only admins write them, every active member reads them.
+  const notice = { title: 'Office closed', text: 'On Friday' };
+  refused(await add(asha, 'notices', notice));
+  refused(await add(admin, 'notices', { ...notice, text: ' ' }));
+  refused(await add(admin, 'notices', { ...notice, author_id: a.id }));
+  refused(await add(admin, 'notices', { ...notice, file: '../x.jpg' }));
+  const [{ id: posted }] = ok(await add(admin, 'notices', notice));
+  assert.equal(ok(await rpc(asha, 'state')).notices.find((n) => n.id === posted).author_id, 1);
+  refused(await edit(asha, 'notices', posted, { text: 'x' }));
+  refused(await del(asha, 'notices', posted));
+  refused(await call('', 'GET', '/rest/v1/notices?select=id'));
+  ok(await edit(admin, 'notices', posted, { text: 'On Sunday' }));
+  ok(await del(admin, 'notices', posted));
 
   // Photo files: JPEG only, private, and only the owner or an admin can delete them.
   const file = `${crypto.randomUUID()}.jpg`;

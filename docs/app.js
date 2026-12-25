@@ -21,7 +21,7 @@ function toast(message) {
 
 async function refresh() {
   const next = await db.rpc('state');
-  await db.signPhotos([next.org.logo, ...next.members.map((m) => m.photo), ...next.photos.map((p) => p.file)].filter(Boolean));
+  await db.signPhotos([next.org.logo, ...next.members.map((m) => m.photo), ...next.photos.map((p) => p.file), ...(next.notices ?? []).map((n) => n.file)].filter(Boolean));
   S = next;
 }
 
@@ -77,6 +77,8 @@ const meetingRow = (m) => html`<a class="row" href="#/meeting/${m.id}">
   <time class="date" datetime="${m.at}">${new Date(m.at).toLocaleDateString(undefined, { month: 'short' })}<b>${Number(m.at.slice(8, 10))}</b></time>
   <span class="grow"><b>${m.title}</b><small>${icon('clock')}${time(m.at)}</small>${m.place && html`<small>${icon('map-pin')}${m.place}</small>`}
   ${m.project_id && html`<small>${icon('folder-kanban')}${project(m.project_id).title}</small>`}</span>${icon('chevron-right')}</a>`;
+const noticeRow = (n) => html`<a class="row" href="#/notice/${n.id}">${n.file ? html`<img class="thumb" loading="lazy" src="${db.photoUrl(n.file)}" alt="">` : html`<span class="thumb">${icon('megaphone')}</span>`}
+  <span class="grow"><b>${n.title}</b><span class="excerpt">${n.text}</span><small>${day(n.created)}${Date.now() - new Date(n.created) < 3 * 86400e3 && html` <span class="chip">New</span>`}</small></span></a>`;
 const personRow = (m) => html`<a class="row" href="#/member/${m.id}">${avatar(m)}
   <span class="grow"><b>${m.name}</b><small>${[m.position, !m.active && 'Inactive'].filter(Boolean).join(', ')}</small></span><code>${code(m)}</code></a>`;
 const photoGrid = (list) => html`<div class="photos">${list.map((p) => html`<a href="#/photo/${p.id}"><img loading="lazy" src="${db.photoUrl(p.file)}" alt="${p.caption || 'Photo'}"></a>`)}</div>`;
@@ -94,10 +96,20 @@ const screens = {
     return ['', html`
       <div class="counts">${count('projects', active.length, 'Active projects')}${count('meetings', next.length, 'Coming meetings')}${count('people', people.length, 'Members')}</div>
       <div class="tiles">${tile(`cards/${S.me}`, 'id-card', 'My ID card')}${tile('new/photo/', 'camera', 'Add photos')}${S.projects.length > 0 && tile('new/update/', 'trending-up', 'Report progress')}${tile('org', 'building-2', 'About us')}</div>
+      ${S.notices && section('Notices and news', seeAll('notices'), S.notices.length ? S.notices.slice(0, 3).map(noticeRow) : empty('No notices yet.', 'megaphone'))}
       ${section('Next meetings', seeAll('meetings'), next.length ? next.slice(0, 3).map(meetingRow) : empty('No meetings are scheduled.', 'calendar-days'))}
       ${section('Active projects', seeAll('projects'), active.length ? html`<div class="slide">${active.map(projectCard)}</div>` : empty('No projects are active right now.', 'folder-kanban'))}
       ${section('Latest photos', seeAll('photos'), S.photos.length ? photoGrid(S.photos.slice(0, 6)) : empty('No photos yet. Tap Add photos to share the first one.', 'image'))}`,
     html`<img src="fish.webp" alt=""><div><p>Namaste,</p><h1>${me().name}</h1><p>${org.full_name || org.name}</p></div>`];
+  },
+  // S.notices is missing until supabase/notices.sql has been run.
+  notices: () => S.notices && ['Notices and news', html`${me().admin && add('notice', 'New notice')}
+    ${S.notices.length ? html`<section>${S.notices.map(noticeRow)}</section>` : empty('No notices yet.', 'megaphone')}`],
+  notice(id) {
+    const n = S.notices?.find((x) => x.id === id);
+    return n && [n.title, html`<p class="hint">${member(n.author_id).name}, ${day(n.created)}</p>
+      ${n.file && html`<img class="full" src="${db.photoUrl(n.file)}" alt="">`}
+      <section><p class="prose">${n.text}</p>${editLink('notice', id)}</section>`];
   },
   projects() {
     return ['Projects', html`${me().admin && add('project', 'New project')}
@@ -173,7 +185,7 @@ const screens = {
     const item = (type, name, title, text) => html`<a href="#/new/${type}/">${icon(name)}<b>${title}</b><small>${text}</small></a>`;
     return ['Create', html`<div class="choices">${item('photo', 'camera', 'Photos', 'For a project or the gallery')}
       ${S.projects.length > 0 && item('update', 'trending-up', 'Progress update', 'How far a project has come')}
-      ${me().admin && html`${item('project', 'folder-kanban', 'Project', 'Details, dates and lead')}${item('meeting', 'calendar-days', 'Meeting', 'Date, place and agenda')}
+      ${me().admin && html`${S.notices && item('notice', 'megaphone', 'Notice or news', 'An announcement for everyone')}${item('project', 'folder-kanban', 'Project', 'Details, dates and lead')}${item('meeting', 'calendar-days', 'Meeting', 'Date, place and agenda')}
       ${S.projects.length > 0 && item('task', 'list-checks', 'Plan step', 'A task with a due date')}${item('member', 'user-plus', 'Member', 'Profile, ID and password')}`}</div>`];
   },
   cards(id) {
@@ -213,6 +225,7 @@ const options = {
 const FORMS = {
   project: ['projects', 'project', [['title!', 'Project name'], ['details', 'Details', 'textarea'], ['location', 'Location'], ['status!', 'Status', 'select', 'status'], ['starts', 'Start date', 'date'], ['ends', 'End date', 'date'], ['lead_id', 'Project lead', 'select', 'members']]],
   meeting: ['meetings', 'meeting', [['title!', 'Meeting title'], ['at!', 'Date and time', 'datetime-local'], ['place', 'Place or online link'], ['project_id', 'Project', 'select', 'projects'], ['agenda', 'Agenda', 'textarea'], ['minutes', 'Minutes', 'textarea']]],
+  notice: ['notices', 'notice', [['title!', 'Title'], ['text!', 'Message', 'textarea']]],
   task: ['tasks', 'plan step', [['project_id!', 'Project', 'select', 'projects'], ['title!', 'What needs to be done'], ['due', 'Due date', 'date']]],
   update: ['updates', 'progress update', [['project_id!', 'Project', 'select', 'projects'], ['progress!', 'Percent complete', 'number'], ['text!', 'What has been done', 'textarea']]],
   photo: ['photos', 'photos', [['caption', 'Caption'], ['project_id', 'Project', 'select', 'projects']]],
@@ -241,6 +254,7 @@ function formScreen(type, id, projectId) {
   return [`${id ? 'Edit' : 'New'} ${noun}`, html`<form data-form="${type}" data-id="${id}">
     ${type === 'photo' && !id && html`<label>Photos<input type="file" name="files" accept="image/*" multiple required></label>`}
     ${fields.filter(([spec]) => admin || !spec.includes('#')).map((f) => field(f, row))}
+    ${type === 'notice' && html`<label>${row.file ? 'Replace photo' : 'Photo'}<input type="file" name="photo" accept="image/*"></label>`}
     <button class="btn wide">Save</button>
     ${id && !['member', 'org'].includes(type) && html`<button type="button" class="btn danger wide" data-do="delete" data-type="${type}" data-id="${id}">Delete</button>`}</form>`];
 }
@@ -286,7 +300,12 @@ async function submit(form) {
     await refresh();
     return passwordScreen(created);
   }
-  const savedId = id ? await db.update(table, id, body) ?? id : await db.insert(table, body);
+  const photo = form.elements.photo?.files[0];
+  if (photo) body.file = await db.upload(await toJpeg(photo));
+  let savedId;
+  try { savedId = id ? await db.update(table, id, body) ?? id : await db.insert(table, body); } catch (e) { if (photo) db.removeFiles([body.file]); throw e; }
+  const old = photo && id && S[table].find((r) => r.id === Number(id)).file;
+  if (old) await db.removeFiles([old]);
   await refresh();
   toast('Saved.');
   const target = { task: `project/${body.project_id}`, update: `project/${body.project_id}`, org: 'org' }[type];
@@ -332,7 +351,7 @@ const actions = {
 
 // ---------- page and events ----------
 const TABS = [['home', 'Home', 'house'], ['projects', 'Projects', 'folder-kanban'], ['create', 'Create', 'plus'], ['meetings', 'Meetings', 'calendar-days'], ['people', 'People', 'users']];
-const TAB_OF = { project: 'projects', meeting: 'meetings', member: 'people', cards: 'people', password: 'people', new: 'create' };
+const TAB_OF = { notice: 'home', notices: 'home', project: 'projects', meeting: 'meetings', member: 'people', cards: 'people', password: 'people', new: 'create' };
 function page(title, body, picture) {
   const at = location.hash.split('/')[1] || 'home';
   const top = TABS.some(([t]) => t === at);

@@ -2,7 +2,7 @@
 
 Nepal Zebrafish in Nature Center, Bharatpur-7, Chitwan.
 
-One app for iPhone and Android: projects (details, plan, meetings, progress, photos), a meeting schedule,
+One app for iPhone and Android: notices and news, projects (details, plan, meetings, progress, photos), a meeting schedule,
 member profiles, sign-in with ID and password, and printable ID cards.
 
 The screens (`docs/`) run on GitHub Pages. Members, photos and sign-in are in a free Supabase project (`supabase/setup.sql`).
@@ -13,6 +13,7 @@ The screens (`docs/`) run on GitHub Pages. Members, photos and sign-in are in a 
    (Mumbai or Singapore) and save the database password somewhere safe.
 2. Open `supabase/setup.sql` here on GitHub and use the copy button. In Supabase open **SQL Editor**, paste, and press **Run**.
    If it warns about the query, confirm. The result shows the first ID and password: write them down now.
+   Then do the same with `supabase/notices.sql`, which adds notices and news.
 3. In Supabase, find the **Project URL** and the **Publishable key** (Project Settings, API Keys) and put them in `docs/config.js`.
    These two are safe to publish. Never put the **secret** or **service_role** key or a password in this repository.
 4. In this repository: Settings, Pages, Deploy from a branch, `main`, `/ (root)`, Save.
@@ -39,11 +40,11 @@ cannot see or change anything either way.
 
 | | Member | Admin |
 |---|---|---|
-| See projects, meetings, photos, names, phones, emails | Yes | Yes |
+| See notices, projects, meetings, photos, names, phones, emails | Yes | Yes |
 | Add photos and progress updates; change or delete their own | Yes | Yes |
 | Edit profile and photo, print ID card | Own | Everyone |
 | Address, blood group, emergency contact | Own | Everyone |
-| Projects, plans, meetings, members, organization details | No | Yes |
+| Notices, projects, plans, meetings, members, organization details | No | Yes |
 
 ## Backup, limits and recovery
 
@@ -56,9 +57,9 @@ cannot see or change anything either way.
 
 ## Test
 
-With Docker running, in an empty folder: `npx supabase init`, `npx supabase start`, then run `setup.sql` with `psql -1 -f`
+With Docker running, in an empty folder: `npx supabase init`, `npx supabase start`, then run `setup.sql` and `notices.sql` with `psql -1 -f`
 on the database address it prints. Then:
 
 ```bash
-SUPABASE_KEY=<publishable key> ADMIN_PASSWORD=<from setup.sql> node --test test/
+SUPABASE_KEY=<publishable key> ADMIN_PASSWORD=<from setup.sql> node --test
 ```
