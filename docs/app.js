@@ -1,4 +1,5 @@
 import * as db from './backend.js';
+import { renderSVG } from './qr.js';
 
 const $app = document.getElementById('app');
 const $toast = document.getElementById('toast');
@@ -21,7 +22,9 @@ function toast(message) {
 
 async function refresh() {
   const next = await db.rpc('state');
-  await db.signPhotos([next.org.logo, ...next.members.map((m) => m.photo), ...next.photos.map((p) => p.file), ...(next.notices ?? []).map((n) => n.file)].filter(Boolean));
+  await db.signPhotos([next.org.logo, next.org.signature, ...next.members.map((m) => m.photo), ...next.photos.map((p) => p.file), ...(next.notices ?? []).map((n) => n.file)].filter(Boolean));
+  // Newest first by the date of the news, not the day it was typed in.
+  next.notices?.sort((a, b) => (b.date ?? b.created).slice(0, 10).localeCompare((a.date ?? a.created).slice(0, 10)) || b.id - a.id);
   S = next;
 }
 
@@ -31,6 +34,8 @@ const me = () => S.members.find((m) => m.id === S.me);
 const member = (id) => S.members.find((m) => m.id === id);
 const project = (id) => S.projects.find((p) => p.id === id);
 const inProject = (table, id) => S[table].filter((r) => r.project_id === id);
+// False until supabase/cards-and-dates.sql has been run.
+const hasCards = () => 'signature' in S.org;
 const progress = (id) => inProject('updates', id)[0]?.progress ?? 0;
 const canEdit = (row) => me().admin || row.author_id === S.me;
 const day = (s) => new Date(s.length === 10 ? `${s}T00:00` : s).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -65,21 +70,27 @@ const editLink = (type, id) => me().admin && link(`edit/${type}/${id}`, 'pencil'
 const add = (type, label, id = '') => link(`new/${type}/${id}`, 'plus', label);
 const linked = (text) => text.split(/(https?:\/\/\S+)/).map((s, i) => (i % 2 ? html`<a href="${s}" rel="noopener" target="_blank">${s}</a>` : s));
 const status = (p) => html`<span class="chip" data-status="${p.status}">${p.status}</span>`;
+// The first match in the project's name picks the cover until it has a photo.
+const COVERS = [[/molecul|genetic|diagnos|dna/i, 'dna', 'violet'], [/agricult|farm|rural|crop|livestock/i, 'sprout', 'green'], [/communit|youth|training/i, 'users', 'earth'],
+  [/aquatic|water|river|wetland/i, 'droplets', 'teal'], [/fish/i, 'fish', 'navy'], [/./, 'folder-kanban', 'navy']];
 const cover = (p) => {
   const photo = inProject('photos', p.id)[0];
-  return html`<img class="cover" src="${photo ? db.photoUrl(photo.file) : 'stripes.svg'}" alt="">`;
+  if (photo) return html`<img class="cover" src="${db.photoUrl(photo.file)}" alt="">`;
+  const [, name, tone] = COVERS.find(([words]) => words.test(p.title));
+  return html`<span class="cover ${tone}">${icon(name)}</span>`;
 };
+const projectBar = (id) => inProject('updates', id).length > 0 && bar(progress(id));
 const section = (title, action, body) => html`<section><header><h2>${title}</h2>${action}</header>${body}</section>`;
 const seeAll = (to) => html`<a href="#/${to}">See all</a>`;
 
 const projectCard = (p) => html`<a class="project" href="#/project/${p.id}">${cover(p)}
-  <span>${status(p)}<b>${p.title}</b>${p.location && html`<small>${icon('map-pin')}${p.location}</small>`}${bar(progress(p.id))}</span></a>`;
+  <span>${status(p)}<b>${p.title}</b>${p.location && html`<small>${icon('map-pin')}${p.location}</small>`}${projectBar(p.id)}</span></a>`;
 const meetingRow = (m) => html`<a class="row" href="#/meeting/${m.id}">
   <time class="date" datetime="${m.at}">${new Date(m.at).toLocaleDateString(undefined, { month: 'short' })}<b>${Number(m.at.slice(8, 10))}</b></time>
   <span class="grow"><b>${m.title}</b><small>${icon('clock')}${time(m.at)}</small>${m.place && html`<small>${icon('map-pin')}${m.place}</small>`}
   ${m.project_id && html`<small>${icon('folder-kanban')}${project(m.project_id).title}</small>`}</span>${icon('chevron-right')}</a>`;
 const noticeRow = (n) => html`<a class="row" href="#/notice/${n.id}">${n.file ? html`<img class="thumb" loading="lazy" src="${db.photoUrl(n.file)}" alt="">` : html`<span class="thumb">${icon('megaphone')}</span>`}
-  <span class="grow"><b>${n.title}</b><span class="excerpt">${n.text}</span><small>${day(n.created)}${Date.now() - new Date(n.created) < 3 * 86400e3 && html` <span class="chip">New</span>`}</small></span></a>`;
+  <span class="grow"><b>${n.title}</b><span class="excerpt">${n.text}</span><small>${day(n.date ?? n.created)}${Date.now() - new Date(n.date ?? n.created) < 3 * 86400e3 && html` <span class="chip">New</span>`}</small></span></a>`;
 const personRow = (m) => html`<a class="row" href="#/member/${m.id}">${avatar(m)}
   <span class="grow"><b>${m.name}</b><small>${[m.position, !m.active && 'Inactive'].filter(Boolean).join(', ')}</small></span><code>${code(m)}</code></a>`;
 const photoGrid = (list) => html`<div class="photos">${list.map((p) => html`<a href="#/photo/${p.id}"><img loading="lazy" src="${db.photoUrl(p.file)}" alt="${p.caption || 'Photo'}"></a>`)}</div>`;
@@ -97,7 +108,7 @@ const screens = {
     return ['', html`
       <div class="counts">${count('projects', active.length, 'Active projects')}${count('meetings', next.length, 'Coming meetings')}${count('people', people.length, 'Members')}</div>
       <div class="tiles">${tile(`cards/${S.me}`, 'id-card', 'My ID card')}${tile('new/photo/', 'camera', 'Add photos')}${S.projects.length > 0 && tile('new/update/', 'trending-up', 'Report progress')}${tile('org', 'building-2', 'About us')}</div>
-      ${me().admin && S.notices?.length < 4 && html`<section><h2>Your website news is ready</h2><p>Add the news, projects and photos from nzinc.org.np to this app.</p><button class="btn" data-do="website">${icon('download')}See and add</button></section>`}
+      ${me().admin && hasCards() && S.notices.length < 4 && html`<section><h2>Your website news is ready</h2><p>Add the news, projects and photos from nzinc.org.np to this app.</p><button class="btn" data-do="website">${icon('download')}See and add</button></section>`}
       ${S.notices && section('Notices and news', seeAll('notices'), S.notices.length ? S.notices.slice(0, 3).map(noticeRow) : empty('No notices yet.', 'megaphone'))}
       ${section('Next meetings', seeAll('meetings'), next.length ? next.slice(0, 3).map(meetingRow) : empty('No meetings are scheduled.', 'calendar-days'))}
       ${section('Active projects', seeAll('projects'), active.length ? html`<div class="slide">${active.map(projectCard)}</div>` : empty('No projects are active right now.', 'folder-kanban'))}
@@ -109,7 +120,7 @@ const screens = {
     ${S.notices.length ? html`<section>${S.notices.map(noticeRow)}</section>` : empty('No notices yet.', 'megaphone')}`],
   notice(id) {
     const n = S.notices?.find((x) => x.id === id);
-    return n && [n.title, html`<p class="hint">${member(n.author_id).name}, ${day(n.created)}</p>
+    return n && [n.title, html`<p class="hint">${day(n.date ?? n.created)}, posted by ${member(n.author_id).name}</p>
       ${n.file && html`<img class="full" src="${db.photoUrl(n.file)}" alt="">`}
       <section><p class="prose">${linked(n.text)}</p>${editLink('notice', id)}</section>`];
   },
@@ -124,7 +135,7 @@ const screens = {
     const { admin } = me();
     const lead = p.lead_id && member(p.lead_id);
     return ['', html`
-      <section>${bar(progress(id))}
+      <section>${projectBar(id)}
         <p class="prose">${p.details}</p>
         <dl>${fact('Location', p.location)}${fact('Starts', p.starts && day(p.starts))}${fact('Ends', p.ends && day(p.ends))}${fact('Project lead', lead && html`<a href="#/member/${lead.id}">${lead.name}</a>`)}</dl>
         ${editLink('project', id)}</section>
@@ -173,7 +184,11 @@ const screens = {
   photos: () => ['Photos', html`${add('photo', 'Add photos')}${S.photos.length ? photoGrid(S.photos) : empty('No photos yet.', 'image')}`],
   photo(id) {
     const p = S.photos.find((x) => x.id === id);
-    return p && [p.caption || 'Photo', html`<img class="full" src="${db.photoUrl(p.file)}" alt="${p.caption || 'Photo'}">
+    if (!p) return;
+    const at = S.photos.indexOf(p);
+    const step = (to, name, label) => S.photos[to] && html`<button class="${name}" data-do="photo" data-id="${S.photos[to].id}" aria-label="${label}">${icon(name)}</button>`;
+    return [p.caption || 'Photo', html`<div class="viewer"><img class="full" src="${db.photoUrl(p.file)}" alt="${p.caption || 'Photo'}">${step(at - 1, 'chevron-left', 'Previous photo')}${step(at + 1, 'chevron-right', 'Next photo')}</div>
+      <p class="hint count">${at + 1} of ${S.photos.length}</p>
       <section><dl>${fact('Added by', member(p.author_id).name)}${fact('Date', day(p.created))}${fact('Project', p.project_id && html`<a href="#/project/${p.project_id}">${project(p.project_id).title}</a>`)}</dl>
       ${canEdit(p) && link(`edit/photo/${id}`, 'pencil', 'Edit or delete')}</section>`];
   },
@@ -181,7 +196,7 @@ const screens = {
     const o = S.org;
     return ['', html`<section class="profile">${logo()}<h1>${o.name}</h1><p>${o.full_name}</p><p class="prose">${o.about}</p></section>
       <section><dl>${fact('Registration no.', o.reg_no)}${fact('Address', o.address)}${fact('Phone', o.phone)}${fact('Email', o.email)}${fact('Website', /^https?:\/\//.test(o.website) ? html`<a href="${o.website}" rel="noopener" target="_blank">${o.website}</a>` : o.website)}${fact('ID cards signed by', o.signatory)}</dl></section>
-      ${me().admin && html`<section class="menu"><a href="#/edit/org/1">${icon('pencil')}Edit details</a><label>${icon('image')}Change logo<input type="file" accept="image/*" data-upload="org" data-id="1"></label><button data-do="backup">${icon('download')}Download backup</button></section>`}`];
+      ${me().admin && html`<section class="menu"><a href="#/edit/org/1">${icon('pencil')}Edit details</a><label>${icon('image')}Change logo<input type="file" accept="image/*" data-upload="org" data-id="1"></label>${hasCards() && html`<label>${icon('signature')}${o.signature ? 'Change signature' : 'Add signature for ID cards'}<input type="file" accept="image/*" data-upload="org" data-column="signature" data-id="1"></label>`}<button data-do="backup">${icon('download')}Download backup</button></section>`}`];
   },
   create() {
     const item = (type, name, title, text) => html`<a href="#/new/${type}/">${icon(name)}<b>${title}</b><small>${text}</small></a>`;
@@ -189,7 +204,7 @@ const screens = {
       ${S.projects.length > 0 && item('update', 'trending-up', 'Progress update', 'How far a project has come')}
       ${me().admin && html`${S.notices && item('notice', 'megaphone', 'Notice or news', 'An announcement for everyone')}${item('project', 'folder-kanban', 'Project', 'Details, dates and lead')}${item('meeting', 'calendar-days', 'Meeting', 'Date, place and agenda')}
       ${S.projects.length > 0 && item('task', 'list-checks', 'Plan step', 'A task with a due date')}${item('member', 'user-plus', 'Member', 'Profile, ID and password')}
-      ${S.notices && html`<button data-do="website">${icon('download')}<b>From our website</b><small>News, projects and photos from nzinc.org.np</small></button>`}`}</div>`];
+      ${hasCards() && html`<button data-do="website">${icon('download')}<b>From our website</b><small>News, projects and photos from nzinc.org.np</small></button>`}`}</div>`];
   },
   cards(id) {
     const { admin } = me();
@@ -212,8 +227,9 @@ const idCard = (m) => {
     <div class="card"><header><img src="stripes.svg" alt="">${logo()}<div><b>${o.name}</b><small>${o.full_name}</small></div></header>
       <div class="face">${m.photo ? html`<img src="${db.photoUrl(m.photo)}" alt="">` : html`<span>${initials(m.name)}</span>`}
         <div><b class="who">${m.name}</b><span class="job">${m.position}</span><span class="no">${code(m)}</span>${m.valid_until && html`<small>Valid until ${day(m.valid_until)}</small>`}</div></div></div>
-    <div class="card rear"><dl>${fact('Phone', m.phone)}${fact('Blood group', m.blood)}${fact('Address', m.address)}${fact('Emergency', m.emergency)}</dl>
-      <div class="sign"><span>${o.signatory}</span><small>Authorised signature</small></div>
+    <div class="card rear"><dl>${fact('ID', code(m))}${fact('Phone', m.phone)}${fact('Blood group', m.blood)}${fact('Joined', m.joined && day(m.joined))}${fact('Address', m.address)}${fact('Emergency', m.emergency)}</dl>
+      ${m.card && html`<div class="qr">${new Raw(renderSVG(`${location.origin}${location.pathname}#/check/${m.card}`, { border: 0 }))}<small>Scan to check</small></div>`}
+      <div class="sign">${o.signature && html`<img src="${db.photoUrl(o.signature)}" alt="">`}<span>${o.signatory}</span><small>Authorised signature</small></div>
       <p>If found, please return to ${o.name}${o.address && `, ${o.address}`}. ${contact}${o.reg_no && ` Regd. No. ${o.reg_no}`}</p></div></div>`;
 };
 
@@ -224,19 +240,24 @@ const options = {
   status: () => ['Planned', 'Active', 'On hold', 'Completed'].map((s) => [s, s]),
   blood: () => ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((s) => [s, s]),
 };
+// A name that starts with '=' is a heading.
 // [name, label, input type, extra]; '!' marks a required field, '#' a field only an admin may change.
 const FORMS = {
   project: ['projects', 'project', [['title!', 'Project name'], ['details', 'Details', 'textarea'], ['location', 'Location'], ['status!', 'Status', 'select', 'status'], ['starts', 'Start date', 'date'], ['ends', 'End date', 'date'], ['lead_id', 'Project lead', 'select', 'members']]],
   meeting: ['meetings', 'meeting', [['title!', 'Meeting title'], ['at!', 'Date and time', 'datetime-local'], ['place', 'Place or online link'], ['project_id', 'Project', 'select', 'projects'], ['agenda', 'Agenda', 'textarea'], ['minutes', 'Minutes', 'textarea']]],
-  notice: ['notices', 'notice', [['title!', 'Title'], ['text!', 'Message', 'textarea']]],
+  notice: ['notices', 'notice', [['title!', 'Title'], ['date!', 'Date', 'date'], ['text!', 'Message', 'textarea']]],
   task: ['tasks', 'plan step', [['project_id!', 'Project', 'select', 'projects'], ['title!', 'What needs to be done'], ['due', 'Due date', 'date']]],
   update: ['updates', 'progress update', [['project_id!', 'Project', 'select', 'projects'], ['progress!', 'Percent complete', 'number'], ['text!', 'What has been done', 'textarea']]],
   photo: ['photos', 'photos', [['caption', 'Caption'], ['project_id', 'Project', 'select', 'projects']]],
-  member: ['members', 'member', [['name!#', 'Full name'], ['position#', 'Position'], ['phone', 'Phone', 'tel'], ['email', 'Email', 'email'], ['address', 'Address'], ['blood', 'Blood group', 'select', 'blood'], ['emergency', 'Emergency contact (name and phone)'], ['affiliation', 'Affiliation (university or organization)'], ['education', 'Highest qualification and subject'], ['interests', 'Research or work interests'], ['bio', 'Short biography', 'textarea'], ['joined#', 'Joined on', 'date'], ['valid_until#', 'ID card valid until', 'date'], ['admin#', 'Admin: can manage projects, meetings and people', 'checkbox'], ['active#', 'Active: can sign in', 'checkbox']]],
+  member: ['members', 'member', [['name!#', 'Full name'], ['position#', 'Position'], ['phone', 'Phone', 'tel'], ['email', 'Email', 'email'],
+    ['=', 'For the ID card'], ['blood', 'Blood group', 'select', 'blood'], ['emergency', 'Emergency contact (name and phone)'], ['address', 'Address'], ['joined#', 'Joined on', 'date'], ['valid_until#', 'ID card valid until', 'date'],
+    ['=', 'About this person'], ['affiliation', 'Affiliation (university or organization)'], ['education', 'Highest qualification and subject'], ['interests', 'Research or work interests'], ['bio', 'Short biography', 'textarea'],
+    ['=#', 'Access'], ['admin#', 'Admin: can manage projects, meetings and people', 'checkbox'], ['active#', 'Active: can sign in', 'checkbox']]],
   org: ['org', 'organization', [['name!', 'Short name'], ['full_name', 'Full name'], ['about', 'About', 'textarea'], ['reg_no', 'Registration number'], ['address', 'Address'], ['phone', 'Phone', 'tel'], ['email', 'Email', 'email'], ['website', 'Website', 'text'], ['signatory', 'Name of the person who signs ID cards']]],
 };
 
 function field([spec, label, type = 'text', source], row) {
+  if (spec.startsWith('=')) return html`<h2>${label}</h2>`;
   const name = spec.replace(/[!#]/g, '');
   const required = spec.includes('!') ? 'required' : '';
   const value = row[name] ?? '';
@@ -251,12 +272,12 @@ function formScreen(type, id, projectId) {
   if (!FORMS[type]) return;
   const [table, noun, fields] = FORMS[type];
   const { admin } = me();
-  const row = id ? (table === 'org' ? S.org : S[table].find((r) => r.id === id)) : { project_id: projectId, status: 'Planned', active: true, progress: projectId ? progress(projectId) : 0 };
+  const row = id ? (table === 'org' ? S.org : S[table].find((r) => r.id === id)) : { project_id: projectId, status: 'Planned', active: true, date: localNow().slice(0, 10), progress: projectId ? progress(projectId) : 0 };
   const allowed = admin || (id ? row?.author_id === S.me || (type === 'member' && id === S.me) : ['photo', 'update'].includes(type));
   if (!row || !allowed) return;
   return [`${id ? 'Edit' : 'New'} ${noun}`, html`<form data-form="${type}" data-id="${id}">
     ${type === 'photo' && !id && html`<label>Photos<input type="file" name="files" accept="image/*" multiple required></label>`}
-    ${fields.filter(([spec]) => admin || !spec.includes('#')).map((f) => field(f, row))}
+    ${fields.filter(([spec]) => (admin || !spec.includes('#')) && (spec !== 'date!' || hasCards())).map((f) => field(f, row))}
     ${type === 'notice' && html`<label>${row.file ? 'Replace photo' : 'Photo'}<input type="file" name="photo" accept="image/*"></label>`}
     <button class="btn wide">Save</button>
     ${id && !['member', 'org'].includes(type) && html`<button type="button" class="btn danger wide" data-do="delete" data-type="${type}" data-id="${id}">Delete</button>`}</form>`];
@@ -283,7 +304,7 @@ async function addWebsiteItems(form) {
         if (!res.ok) throw new Error('A photo could not be loaded.');
         file = await db.upload(await res.blob());
       }
-      if (x.type === 'notice') await db.insert('notices', { title: x.title, text: x.text, file });
+      if (x.type === 'notice') await db.insert('notices', { title: x.title, text: x.text, date: x.date, file });
       if (x.type === 'project') await db.insert('projects', { title: x.title, details: x.text, status: 'Active' });
       if (x.type === 'photo') await db.insert('photos', { caption: x.title, file });
       added++;
@@ -363,6 +384,7 @@ const actions = {
   },
   print: () => (window.NzincAndroid ?? window).print(), // NzincAndroid exists only inside the Android app
   retry: () => location.reload(),
+  photo: ({ id }) => go(`photo/${id}`),
   async logout() { await db.signOut(); S = null; signInScreen(); },
   async reset({ id }) {
     if (!confirm('Reset this password? The member will be signed out everywhere.')) return;
@@ -434,6 +456,21 @@ function signInScreen() {
     <p class="hint">No ID yet? Ask your NZINC admin to create one for you.</p>${installHint()}</main>`.s;
 }
 
+// What anyone sees after scanning the QR code on an ID card.
+const checkCode = () => /^#\/check\/([0-9a-f-]{36})$/.exec(location.hash)?.[1];
+async function checkScreen() {
+  const show = (body) => { $app.innerHTML = html`<main class="signin verify"><img class="logo" src="icon-192.png" alt="">${body}</main>`.s; };
+  document.title = 'NZINC ID card check';
+  show(html`<p>Checking this ID card</p>`);
+  let m;
+  try { m = await db.checkCard(checkCode()); } catch (e) { return show(html`<p>${e.message}</p><button class="btn" data-do="retry">Try again</button>`); }
+  const expired = m?.valid_until < localNow().slice(0, 10);
+  const valid = m?.active && !expired;
+  show(html`<div class="result ${valid ? 'valid' : ''}">${icon(valid ? 'shield-check' : 'shield-x')}<h1>${valid ? 'Valid ID card' : !m ? 'Unknown ID card' : expired ? 'Expired ID card' : 'Not an active member'}</h1></div>
+    ${m && html`<section><dl>${fact('Name', m.name)}${fact('Position', m.position)}${fact('ID', code(m))}${fact('Valid until', m.valid_until && day(m.valid_until))}${fact('Organization', m.full_name || m.org)}</dl></section>
+    <p class="hint">Check that the name and photo on the card match the person.</p>`}<a href="./">Open the NZINC app</a>`);
+}
+
 function failed(e) {
   if (e instanceof db.SignedOut) { db.forget(); S = null; signInScreen(); }
   toast(e.message);
@@ -446,7 +483,7 @@ async function guard(control, work) {
   try { await work(); } catch (e) { failed(e); } finally { if (control) control.disabled = false; }
 }
 
-addEventListener('hashchange', () => { if (S) { render(); refresh().then(() => { if (!document.querySelector('form, .secret, #search')) { const y = scrollY; render(); scrollTo(0, y); } }).catch((e) => { if (e instanceof db.SignedOut) failed(e); }); } });
+addEventListener('hashchange', () => { if (checkCode()) return checkScreen(); if (S) { render(); refresh().then(() => { if (!document.querySelector('form, .secret, #search')) { const y = scrollY; render(); scrollTo(0, y); } }).catch((e) => { if (e instanceof db.SignedOut) failed(e); }); } });
 document.addEventListener('submit', (e) => {
   e.preventDefault();
   guard(e.target.querySelector('button:not([type])'), () => submit(e.target));
@@ -454,6 +491,13 @@ document.addEventListener('submit', (e) => {
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-do]');
   if (el) guard(el, () => actions[el.dataset.do](el.dataset));
+});
+let touch;
+document.addEventListener('touchstart', (e) => { touch = e.touches.length === 1 && e.target.closest('.viewer') ? e.touches[0] : null; }, { passive: true });
+document.addEventListener('touchend', (e) => {
+  if (!touch) return;
+  const [dx, dy] = [e.changedTouches[0].clientX - touch.clientX, e.changedTouches[0].clientY - touch.clientY];
+  if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy)) document.querySelector(dx > 0 ? '.viewer .chevron-left' : '.viewer .chevron-right')?.click();
 });
 document.addEventListener('change', (e) => {
   const el = e.target;
@@ -466,7 +510,7 @@ document.addEventListener('change', (e) => {
     const [file] = el.files;
     el.value = ''; // lets the same photo be picked again after a failure
     const { upload: table, id } = el.dataset;
-    const column = table === 'org' ? 'logo' : 'photo';
+    const column = el.dataset.column ?? (table === 'org' ? 'logo' : 'photo');
     const old = (table === 'org' ? S.org : member(Number(id)))[column];
     await db.update(table, id, { [column]: await db.upload(await toJpeg(file, 1000)) });
     if (old) await db.removeFiles([old]);
@@ -483,7 +527,7 @@ document.addEventListener('input', (e) => {
 });
 
 // Phones keep the app open for days, so it checks for new code and new information whenever someone returns to it.
-const CODE = ['./', 'app.js', 'backend.js', 'config.js', 'style.css', 'icons.svg'];
+const CODE = ['./', 'app.js', 'backend.js', 'qr.js', 'config.js', 'style.css', 'icons.svg'];
 const codeVersion = async (cache) => String(await Promise.all(CODE.map(async (file) => {
   const res = await fetch(file, { cache });
   if (!res.ok) throw new Error(`${file}: ${res.status}`);
@@ -507,6 +551,7 @@ document.addEventListener('visibilitychange', checkNow);
 running.then(checkNow, () => {});
 
 if (!db.configured) $app.innerHTML = '<main><h1>Almost ready</h1><p>The free database is not connected yet. See README.md.</p></main>';
+else if (checkCode()) checkScreen();
 else if (!db.signedIn()) signInScreen();
 else {
   refresh().then(render).catch((e) => {

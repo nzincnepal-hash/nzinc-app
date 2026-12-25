@@ -1,4 +1,4 @@
-// Tests setup.sql and notices.sql on a local Supabase. See README.md for how to start one.
+// Tests the files in supabase/ on a local Supabase. See README.md for how to start one.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -72,7 +72,7 @@ test('roles, privacy, validation, photos and passwords', async () => {
   refused(await del(bina, 'updates', update));
 
   // Notices: only admins write them, every active member reads them.
-  const notice = { title: 'Office closed', text: 'On Friday' };
+  const notice = { title: 'Office closed', text: 'On Friday', date: '2027-01-08' };
   refused(await add(asha, 'notices', notice));
   refused(await add(admin, 'notices', { ...notice, text: ' ' }));
   refused(await add(admin, 'notices', { ...notice, author_id: a.id }));
@@ -84,6 +84,16 @@ test('roles, privacy, validation, photos and passwords', async () => {
   refused(await call('', 'GET', '/rest/v1/notices?select=id'));
   ok(await edit(admin, 'notices', posted, { text: 'On Sunday' }));
   ok(await del(admin, 'notices', posted));
+
+  // ID card check: open to everyone, shows only what the card's front shows, and codes cannot be listed or changed.
+  const { card } = ok(await rpc(asha, 'state')).members.find((m) => m.id === a.id);
+  const checked = ok(await rpc('', 'check_card', { code: card }));
+  assert.deepEqual(Object.keys(checked).sort(), ['active', 'full_name', 'id', 'name', 'org', 'position', 'valid_until']);
+  assert.equal(checked.name, 'Asha');
+  assert.equal((await rpc('', 'check_card', { code: crypto.randomUUID() })).data, null);
+  refused(await edit(asha, 'members', a.id, { card: crypto.randomUUID() }));
+  refused(await call('', 'GET', '/rest/v1/members?select=card'));
+  refused(await edit(asha, 'org', 1, { signature: 'x' }));
 
   // Photo files: JPEG only, private, and only the owner or an admin can delete them.
   const file = `${crypto.randomUUID()}.jpg`;
@@ -108,5 +118,6 @@ test('roles, privacy, validation, photos and passwords', async () => {
   assert.ok(await login(b.id, reset.password));
   ok(await edit(admin, 'members', a.id, { active: false }));
   assert.equal((await rpc(asha, 'state')).status, 401);
+  assert.equal(ok(await rpc('', 'check_card', { code: card })).active, false);
   refused(await add(asha, 'photos', { file }));
 });

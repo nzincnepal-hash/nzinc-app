@@ -66,6 +66,8 @@ export async function signOut() {
   forget();
 }
 
+// Open to anyone who scans an ID card, so it needs no sign-in.
+export const checkCard = (code) => send('POST', '/rest/v1/rpc/check_card', { code });
 export const rpc = (name, args = {}) => call('POST', `/rest/v1/rpc/${name}`, args);
 const returning = { Prefer: 'return=representation' };
 export async function insert(table, row) {

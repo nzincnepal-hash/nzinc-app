@@ -2,44 +2,51 @@
  {
   "type": "notice",
   "title": "MoU signed between NZINC and Duke University",
-  "text": "August 8, 2026\n\nThe Nepal Zebrafish in Nature Center (NZINC) and Duke University established an international research partnership through a Memorandum of Understanding (MoU), focusing on native zebrafish research, aquatic biodiversity, and river ecosystem conservation in Nepal. This collaboration aims to promote scientific exchange and strengthen international research cooperation.",
-  "photo": "duke"
+  "text": "The Nepal Zebrafish in Nature Center (NZINC) and Duke University established an international research partnership through a Memorandum of Understanding (MoU), focusing on native zebrafish research, aquatic biodiversity, and river ecosystem conservation in Nepal. This collaboration aims to promote scientific exchange and strengthen international research cooperation.",
+  "photo": "duke",
+  "date": "2026-08-08"
  },
  {
   "type": "notice",
   "title": "Establishment of NZINC in Nepal",
-  "text": "September 15, 2026\n\nNZINC was officially registered with the District Administration Office, Chitwan, and affiliated with the Social Welfare Council of Nepal. This milestone established an institutional foundation for advancing scientific research, aquatic biodiversity conservation, academic collaboration, and environmental awareness in Nepal.",
-  "photo": "established"
+  "text": "NZINC was officially registered with the District Administration Office, Chitwan, and affiliated with the Social Welfare Council of Nepal. This milestone established an institutional foundation for advancing scientific research, aquatic biodiversity conservation, academic collaboration, and environmental awareness in Nepal.",
+  "photo": "established",
+  "date": "2026-09-15"
  },
  {
   "type": "notice",
   "title": "Agreement signed between Agriculture and Forestry University and NZINC",
-  "text": "November 6, 2026\n\nA mutual agreement to promote collaborative research, academic exchange, and scientific cooperation in zebrafish research, agriculture, and related sciences.",
-  "photo": "afu"
+  "text": "A mutual agreement to promote collaborative research, academic exchange, and scientific cooperation in zebrafish research, agriculture, and related sciences.",
+  "photo": "afu",
+  "date": "2026-11-06"
  },
  {
   "type": "notice",
   "title": "Agreement signed between Mid-West University and NZINC",
-  "text": "November 6, 2026\n\nThe Graduate School of Agriculture and Forestry, Mid-West University, and NZINC have established an institutional agreement to promote collaborative research, academic exchange, capacity building, and scientific cooperation in zebrafish research, agriculture, forestry, and related scientific fields.",
-  "photo": "mwu"
+  "text": "The Graduate School of Agriculture and Forestry, Mid-West University, and NZINC have established an institutional agreement to promote collaborative research, academic exchange, capacity building, and scientific cooperation in zebrafish research, agriculture, forestry, and related scientific fields.",
+  "photo": "mwu",
+  "date": "2026-11-06"
  },
  {
   "type": "notice",
   "title": "MoU signed between Far Western University and NZINC",
-  "text": "November 6, 2026\n\nThe School of Agriculture, Far Western University, and NZINC have signed a Memorandum of Understanding (MoU) to strengthen institutional collaboration through joint research initiatives, academic exchange, knowledge sharing, capacity building, and scientific cooperation in zebrafish research, agriculture, and related disciplines.",
-  "photo": "fwu"
+  "text": "The School of Agriculture, Far Western University, and NZINC have signed a Memorandum of Understanding (MoU) to strengthen institutional collaboration through joint research initiatives, academic exchange, knowledge sharing, capacity building, and scientific cooperation in zebrafish research, agriculture, and related disciplines.",
+  "photo": "fwu",
+  "date": "2026-11-06"
  },
  {
   "type": "notice",
   "title": "NZINC opens its office in Bharatpur",
-  "text": "November 27, 2026\n\nNZINC formally opened its office in Bharatpur-7, Chitwan. Prof. Dr. Rishiram Kattel, Vice Chancellor of Agriculture and Forestry University (AFU), attended as chief guest, together with academics, researchers, government representatives and students.\n\nThe center focuses on genetics, disease modeling, toxicology, aquaculture, and native biodiversity conservation.\n\nFull story: https://nzinc.org.np/office.html",
-  "photo": "office"
+  "text": "NZINC formally opened its office in Bharatpur-7, Chitwan. Prof. Dr. Rishiram Kattel, Vice Chancellor of Agriculture and Forestry University (AFU), attended as chief guest, together with academics, researchers, government representatives and students.\n\nThe center focuses on genetics, disease modeling, toxicology, aquaculture, and native biodiversity conservation.\n\nFull story: https://nzinc.org.np/office.html",
+  "photo": "office",
+  "date": "2026-11-27"
  },
  {
   "type": "notice",
   "title": "NZINC in the news",
-  "text": "November 27, 2026\n\nThe opening of our office was covered by national and local media.\n\nThe Himalayan Times: https://thehimalayantimes.com/science-and-tech/research-begins-in-nepal-on-fish-sharing-70-of-human-genes\n\nThe Rising Nepal: https://www.risingnepaldaily.com/news/89104\n\nChitwan Post: https://www.chitwanpost.com.np/20261127-61942",
-  "photo": null
+  "text": "The opening of our office was covered by national and local media.\n\nThe Himalayan Times: https://thehimalayantimes.com/science-and-tech/research-begins-in-nepal-on-fish-sharing-70-of-human-genes\n\nThe Rising Nepal: https://www.risingnepaldaily.com/news/89104\n\nChitwan Post: https://www.chitwanpost.com.np/20261127-61942",
+  "photo": null,
+  "date": "2026-11-27"
  },
  {
   "type": "project",

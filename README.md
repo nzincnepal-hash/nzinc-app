@@ -13,7 +13,8 @@ The screens (`docs/`) run on GitHub Pages. Members, photos and sign-in are in a 
    (Mumbai or Singapore) and save the database password somewhere safe.
 2. Open `supabase/setup.sql` here on GitHub and use the copy button. In Supabase open **SQL Editor**, paste, and press **Run**.
    If it warns about the query, confirm. The result shows the first ID and password: write them down now.
-   Then do the same with `supabase/notices.sql`, which adds notices and news.
+   Then do the same with `supabase/notices.sql`, which adds notices and news, and then with
+   `supabase/cards-and-dates.sql`, which adds notice dates and the signature and QR code on ID cards.
 3. In Supabase, find the **Project URL** and the **Publishable key** (Project Settings, API Keys) and put them in `docs/config.js`.
    These two are safe to publish. Never put the **secret** or **service_role** key or a password in this repository.
 4. In this repository: Settings, Pages, Deploy from a branch, `main`, `/ (root)`, Save.
@@ -46,6 +47,8 @@ cannot see or change anything either way.
 | Address, blood group, emergency contact | Own | Everyone |
 | Notices, projects, plans, meetings, members, organization details | No | Yes |
 
+Anyone who scans the QR code on an ID card sees the name, position, ID and whether the card is valid, and nothing else.
+
 ## Backup, limits and recovery
 
 - **The free plan has no backups.** Once a week, an admin should tap NZINC, then Download backup. The file holds all
@@ -57,7 +60,7 @@ cannot see or change anything either way.
 
 ## Test
 
-With Docker running, in an empty folder: `npx supabase init`, `npx supabase start`, then run `setup.sql` and `notices.sql` with `psql -1 -f`
+With Docker running, in an empty folder: `npx supabase init`, `npx supabase start`, then run `setup.sql`, `notices.sql` and `cards-and-dates.sql` with `psql -1 -f`
 on the database address it prints. Then:
 
 ```bash
