@@ -54,119 +54,133 @@ async function toJpeg(file, max = 1280) {
 }
 
 // ---------- shared pieces ----------
+const icon = (name) => html`<svg class="i" aria-hidden="true"><use href="icons.svg#${name}"></use></svg>`;
 const avatar = (m, big) => html`<span class="avatar ${big ? 'big' : ''}">${m.photo ? html`<img src="${db.photoUrl(m.photo)}" alt="">` : initials(m.name)}</span>`;
 const logo = () => html`<img class="logo" src="${S?.org.logo ? db.photoUrl(S.org.logo) : 'icon-192.png'}" alt="">`;
 const bar = (n) => html`<div class="bar"><progress max="100" value="${n}" aria-label="Progress"></progress><b>${n}%</b></div>`;
-const empty = (text) => html`<p class="empty">${text}</p>`;
+const empty = (text, name = 'info') => html`<p class="empty">${icon(name)}${text}</p>`;
 const fact = (label, value) => value && html`<div><dt>${label}</dt><dd>${value}</dd></div>`;
-const editLink = (type, id) => me().admin && html`<a class="btn quiet" href="#/edit/${type}/${id}">Edit</a>`;
-const add = (type, label, id = '') => html`<a class="btn quiet" href="#/new/${type}/${id}">${label}</a>`;
+const link = (to, name, label, kind = 'quiet') => html`<a class="btn ${kind}" href="#/${to}">${icon(name)}${label}</a>`;
+const editLink = (type, id) => me().admin && link(`edit/${type}/${id}`, 'pencil', 'Edit');
+const add = (type, label, id = '') => link(`new/${type}/${id}`, 'plus', label);
+const status = (p) => html`<span class="chip" data-status="${p.status}">${p.status}</span>`;
+const cover = (p) => {
+  const photo = inProject('photos', p.id)[0];
+  return html`<img class="cover" src="${photo ? db.photoUrl(photo.file) : 'stripes.svg'}" alt="">`;
+};
+const section = (title, action, body) => html`<section><header><h2>${title}</h2>${action}</header>${body}</section>`;
+const seeAll = (to) => html`<a href="#/${to}">See all</a>`;
 
-const projectRow = (p) => html`<a class="row" href="#/project/${p.id}">
-  <span class="grow"><b>${p.title}</b><small>${[p.status, p.location].filter(Boolean).join(', ')}</small>${bar(progress(p.id))}</span></a>`;
+const projectCard = (p) => html`<a class="project" href="#/project/${p.id}">${cover(p)}
+  <span>${status(p)}<b>${p.title}</b>${p.location && html`<small>${icon('map-pin')}${p.location}</small>`}${bar(progress(p.id))}</span></a>`;
 const meetingRow = (m) => html`<a class="row" href="#/meeting/${m.id}">
-  <time class="date" datetime="${m.at}"><b>${Number(m.at.slice(8, 10))}</b>${new Date(m.at).toLocaleDateString(undefined, { month: 'short' })}</time>
-  <span class="grow"><b>${m.title}</b><small>${[time(m.at), m.place].filter(Boolean).join(', ')}</small>
-  ${m.project_id && html`<small>${project(m.project_id).title}</small>`}</span></a>`;
+  <time class="date" datetime="${m.at}">${new Date(m.at).toLocaleDateString(undefined, { month: 'short' })}<b>${Number(m.at.slice(8, 10))}</b></time>
+  <span class="grow"><b>${m.title}</b><small>${icon('clock')}${time(m.at)}</small>${m.place && html`<small>${icon('map-pin')}${m.place}</small>`}
+  ${m.project_id && html`<small>${icon('folder-kanban')}${project(m.project_id).title}</small>`}</span>${icon('chevron-right')}</a>`;
 const personRow = (m) => html`<a class="row" href="#/member/${m.id}">${avatar(m)}
   <span class="grow"><b>${m.name}</b><small>${[m.position, !m.active && 'Inactive'].filter(Boolean).join(', ')}</small></span><code>${code(m)}</code></a>`;
 const photoGrid = (list) => html`<div class="photos">${list.map((p) => html`<a href="#/photo/${p.id}"><img loading="lazy" src="${db.photoUrl(p.file)}" alt="${p.caption || 'Photo'}"></a>`)}</div>`;
 
 // ---------- screens ----------
+// A screen returns [title, body, picture shown behind the top bar].
 const screens = {
   home() {
     const { org } = S;
-    const next = S.meetings.filter(upcoming).slice(0, 3);
+    const next = S.meetings.filter(upcoming);
     const active = S.projects.filter((p) => p.status === 'Active');
+    const people = S.members.filter((m) => m.active);
+    const tile = (to, name, label) => html`<a href="#/${to}">${icon(name)}${label}</a>`;
+    const count = (to, n, label) => html`<a href="#/${to}"><b>${n}</b>${label}</a>`;
     return ['', html`
-      <section class="hero">${logo()}<div><h1>${org.name}</h1><p>${org.full_name}</p></div></section>
-      <a class="btn wide" href="#/cards/${S.me}">My ID card</a>
-      <section><header><h2>Next meetings</h2><a href="#/meetings">See all</a></header>${next.length ? next.map(meetingRow) : empty('No meetings are scheduled.')}</section>
-      <section><header><h2>Active projects</h2><a href="#/projects">See all</a></header>${active.length ? active.map(projectRow) : empty('No projects are active right now.')}</section>
-      <section><header><h2>Latest photos</h2><a href="#/photos">See all</a></header>${S.photos.length ? photoGrid(S.photos.slice(0, 6)) : empty('No photos yet. Tap Create to add the first one.')}</section>
-      <section><header><h2>About us</h2><a href="#/org">Details</a></header><p class="prose">${org.about || 'An admin can add a description under Details.'}</p></section>`];
+      <div class="counts">${count('projects', active.length, 'Active projects')}${count('meetings', next.length, 'Coming meetings')}${count('people', people.length, 'Members')}</div>
+      <div class="tiles">${tile(`cards/${S.me}`, 'id-card', 'My ID card')}${tile('new/photo/', 'camera', 'Add photos')}${S.projects.length > 0 && tile('new/update/', 'trending-up', 'Report progress')}${tile('org', 'building-2', 'About us')}</div>
+      ${section('Next meetings', seeAll('meetings'), next.length ? next.slice(0, 3).map(meetingRow) : empty('No meetings are scheduled.', 'calendar-days'))}
+      ${section('Active projects', seeAll('projects'), active.length ? html`<div class="slide">${active.map(projectCard)}</div>` : empty('No projects are active right now.', 'folder-kanban'))}
+      ${section('Latest photos', seeAll('photos'), S.photos.length ? photoGrid(S.photos.slice(0, 6)) : empty('No photos yet. Tap Add photos to share the first one.', 'image'))}`,
+    html`<img src="fish.webp" alt=""><div><p>Namaste,</p><h1>${me().name}</h1><p>${org.full_name || org.name}</p></div>`];
   },
   projects() {
     return ['Projects', html`${me().admin && add('project', 'New project')}
-      ${S.projects.length ? S.projects.map(projectRow) : empty('No projects yet.')}`];
+      ${S.projects.length ? html`<div class="grid">${S.projects.map(projectCard)}</div>` : empty('No projects yet.', 'folder-kanban')}`];
   },
   project(id) {
     const p = project(id);
     if (!p) return;
     const [tasks, updates, meetings, photos] = ['tasks', 'updates', 'meetings', 'photos'].map((t) => inProject(t, id));
     const { admin } = me();
-    return [p.title, html`
-      ${bar(progress(id))}
-      <section><header><h2>Details</h2>${editLink('project', id)}</header>
-        <dl>${fact('Status', p.status)}${fact('Location', p.location)}${fact('Starts', p.starts && day(p.starts))}${fact('Ends', p.ends && day(p.ends))}${fact('Project lead', p.lead_id && member(p.lead_id).name)}</dl>
-        <p class="prose">${p.details}</p></section>
-      <section><header><h2>Plan</h2>${admin && add('task', 'Add step', id)}</header>
-        ${tasks.length ? html`<ul class="plan">${tasks.map((t) => html`<li><label><input type="checkbox" data-task="${t.id}" ${t.done ? 'checked' : ''} ${admin ? '' : 'disabled'}>
-          <span>${t.title}${t.due && html`<small>Due ${day(t.due)}</small>`}</span></label>${editLink('task', t.id)}</li>`)}</ul>` : empty('No steps in the plan yet.')}</section>
-      <section><header><h2>Meetings</h2>${admin && add('meeting', 'Add meeting', id)}</header>${meetings.length ? meetings.map(meetingRow) : empty('No meetings for this project.')}</section>
-      <section><header><h2>Progress</h2>${add('update', 'Add update', id)}</header>
-        ${updates.length ? updates.map((u) => html`<article class="update"><header><b>${u.progress}%</b><small>${member(u.author_id).name}, ${day(u.created)}</small>${canEdit(u) && html`<a href="#/edit/update/${u.id}">Edit</a>`}</header><p class="prose">${u.text}</p></article>`) : empty('No progress reported yet.')}</section>
-      <section><header><h2>Photos</h2>${add('photo', 'Add photos', id)}</header>${photos.length ? photoGrid(photos) : empty('No photos yet.')}</section>`];
+    const lead = p.lead_id && member(p.lead_id);
+    return ['', html`
+      <section>${bar(progress(id))}
+        <p class="prose">${p.details}</p>
+        <dl>${fact('Location', p.location)}${fact('Starts', p.starts && day(p.starts))}${fact('Ends', p.ends && day(p.ends))}${fact('Project lead', lead && html`<a href="#/member/${lead.id}">${lead.name}</a>`)}</dl>
+        ${editLink('project', id)}</section>
+      ${section('Plan', admin && add('task', 'Add step', id), tasks.length ? html`<ul class="plan">${tasks.map((t) => html`<li><label><input type="checkbox" data-task="${t.id}" ${t.done ? 'checked' : ''} ${admin ? '' : 'disabled'}>
+          <span>${t.title}${t.due && html`<small>Due ${day(t.due)}</small>`}</span></label>${admin && html`<a class="icon-btn" href="#/edit/task/${t.id}" aria-label="Edit step">${icon('pencil')}</a>`}</li>`)}</ul>` : empty('No steps in the plan yet.', 'list-checks'))}
+      ${section('Progress', add('update', 'Add update', id), updates.length ? html`<div class="updates">${updates.map((u) => html`<article><header><b>${u.progress}%</b><small>${member(u.author_id).name}, ${day(u.created)}</small>${canEdit(u) && html`<a class="icon-btn" href="#/edit/update/${u.id}" aria-label="Edit update">${icon('pencil')}</a>`}</header><p class="prose">${u.text}</p></article>`)}</div>` : empty('No progress reported yet.', 'trending-up'))}
+      ${section('Meetings', admin && add('meeting', 'Add meeting', id), meetings.length ? meetings.map(meetingRow) : empty('No meetings for this project.', 'calendar-days'))}
+      ${section('Photos', add('photo', 'Add photos', id), photos.length ? photoGrid(photos) : empty('No photos yet.', 'image'))}`,
+    html`${cover(p)}<div>${status(p)}<h1>${p.title}</h1></div>`];
   },
   meetings() {
     const next = S.meetings.filter(upcoming);
     const past = S.meetings.filter((m) => !upcoming(m)).reverse();
     return ['Meetings', html`${me().admin && add('meeting', 'New meeting')}
-      <section><h2>Coming up</h2>${next.length ? next.map(meetingRow) : empty('No meetings are scheduled.')}</section>
-      ${past.length > 0 && html`<section><h2>Past</h2>${past.map(meetingRow)}</section>`}`];
+      ${section('Coming up', '', next.length ? next.map(meetingRow) : empty('No meetings are scheduled.', 'calendar-days'))}
+      ${past.length > 0 && section('Past', '', past.map(meetingRow))}`];
   },
   meeting(id) {
     const m = S.meetings.find((x) => x.id === id);
-    return m && [m.title, html`${editLink('meeting', id)}
-      <dl>${fact('Date', day(m.at))}${fact('Time', time(m.at))}${fact('Place', m.place)}${fact('Project', m.project_id && html`<a href="#/project/${m.project_id}">${project(m.project_id).title}</a>`)}</dl>
-      <section><h2>Agenda</h2><p class="prose">${m.agenda || 'No agenda yet.'}</p></section>
-      <section><h2>Minutes</h2><p class="prose">${m.minutes || 'No minutes yet.'}</p></section>`];
+    return m && [m.title, html`
+      <section><dl>${fact('Date', day(m.at))}${fact('Time', time(m.at))}${fact('Place', m.place)}${fact('Project', m.project_id && html`<a href="#/project/${m.project_id}">${project(m.project_id).title}</a>`)}</dl>${editLink('meeting', id)}</section>
+      ${section('Agenda', '', m.agenda ? html`<p class="prose">${m.agenda}</p>` : empty('No agenda yet.', 'file-text'))}
+      ${section('Minutes', '', m.minutes ? html`<p class="prose">${m.minutes}</p>` : empty('No minutes yet.', 'file-text'))}`];
   },
   people() {
-    return ['People', html`<div class="actions">${me().admin && html`${add('member', 'New member')}<a class="btn quiet" href="#/cards">Print all ID cards</a>`}</div>
+    return ['People', html`${me().admin && html`<div class="actions">${add('member', 'New member')}${link('cards', 'printer', 'Print all ID cards')}</div>`}
       <input id="search" type="search" placeholder="Search by name, position or ID" aria-label="Search people">
-      <div id="list">${S.members.map(personRow)}</div>`];
+      <section id="list">${S.members.map(personRow)}</section>`];
   },
   member(id) {
     const m = member(id);
     if (!m) return;
     const self = id === S.me;
     const { admin } = me();
-    return [m.name, html`<div class="profile">${avatar(m, true)}<div><b>${m.position}</b><code>${code(m)}</code></div></div>
-      ${(self || admin) && html`<div class="actions"><label class="btn quiet">Change photo<input type="file" accept="image/*" data-upload="members" data-id="${id}"></label>
-        <a class="btn quiet" href="#/edit/member/${id}">Edit profile</a><a class="btn quiet" href="#/cards/${id}">ID card</a></div>`}
-      <p class="prose">${m.bio}</p>
-      <dl>${fact('Phone', m.phone && html`<a href="tel:${m.phone}">${m.phone}</a>`)}${fact('Email', m.email && html`<a href="mailto:${m.email}">${m.email}</a>`)}${fact('Affiliation', m.affiliation)}${fact('Education', m.education)}${fact('Interests', m.interests)}${fact('Joined', m.joined && day(m.joined))}
-        ${fact('Address', m.address)}${fact('Blood group', m.blood)}${fact('Emergency contact', m.emergency)}${fact('Card valid until', m.valid_until && day(m.valid_until))}</dl>
-      ${self && html`<div class="actions"><a class="btn quiet" href="#/password">Change password</a><button class="btn quiet" data-do="logout">Sign out</button></div>`}
-      ${admin && !self && html`<button class="btn quiet" data-do="reset" data-id="${id}">Reset password</button>`}`];
+    const facts = [fact('Affiliation', m.affiliation), fact('Education', m.education), fact('Interests', m.interests), fact('Joined', m.joined && day(m.joined)), fact('Phone', m.phone), fact('Email', m.email),
+      fact('Address', m.address), fact('Blood group', m.blood), fact('Emergency contact', m.emergency), fact('Card valid until', m.valid_until && day(m.valid_until))].filter(Boolean);
+    return ['', html`<section class="profile">${avatar(m, true)}<h1>${m.name}</h1><p>${m.position}</p><code>${code(m)}</code>
+        <div class="actions">${m.phone && html`<a class="btn quiet" href="tel:${m.phone}">${icon('phone')}Call</a>`}${m.email && html`<a class="btn quiet" href="mailto:${m.email}">${icon('mail')}Email</a>`}${(self || admin) && link(`cards/${id}`, 'id-card', 'ID card')}</div>
+        <p class="prose">${m.bio}</p></section>
+      ${facts.length > 0 && html`<section><dl>${facts}</dl></section>`}
+      ${(self || admin) && html`<section class="menu"><label>${icon('camera')}Change photo<input type="file" accept="image/*" data-upload="members" data-id="${id}"></label>
+        <a href="#/edit/member/${id}">${icon('pencil')}Edit profile</a>
+        ${self ? html`<a href="#/password">${icon('key-round')}Change password</a><button data-do="logout">${icon('log-out')}Sign out</button>`
+          : html`<button data-do="reset" data-id="${id}">${icon('key-round')}Reset password</button>`}</section>`}`];
   },
-  photos: () => ['Photos', html`${add('photo', 'Add photos')}${S.photos.length ? photoGrid(S.photos) : empty('No photos yet.')}`],
+  photos: () => ['Photos', html`${add('photo', 'Add photos')}${S.photos.length ? photoGrid(S.photos) : empty('No photos yet.', 'image')}`],
   photo(id) {
     const p = S.photos.find((x) => x.id === id);
     return p && [p.caption || 'Photo', html`<img class="full" src="${db.photoUrl(p.file)}" alt="${p.caption || 'Photo'}">
-      <dl>${fact('Added by', member(p.author_id).name)}${fact('Date', day(p.created))}${fact('Project', p.project_id && html`<a href="#/project/${p.project_id}">${project(p.project_id).title}</a>`)}</dl>
-      ${canEdit(p) && html`<a class="btn quiet" href="#/edit/photo/${id}">Edit or delete</a>`}`];
+      <section><dl>${fact('Added by', member(p.author_id).name)}${fact('Date', day(p.created))}${fact('Project', p.project_id && html`<a href="#/project/${p.project_id}">${project(p.project_id).title}</a>`)}</dl>
+      ${canEdit(p) && link(`edit/photo/${id}`, 'pencil', 'Edit or delete')}</section>`];
   },
   org() {
     const o = S.org;
-    return ['Organization', html`<section class="hero">${logo()}<div><h1>${o.name}</h1><p>${o.full_name}</p></div></section>
-      ${me().admin && html`<div class="actions"><a class="btn quiet" href="#/edit/org/1">Edit details</a><label class="btn quiet">Change logo<input type="file" accept="image/*" data-upload="org" data-id="1"></label><button class="btn quiet" data-do="backup">Download backup</button></div>`}
-      <p class="prose">${o.about}</p>
-      <dl>${fact('Registration no.', o.reg_no)}${fact('Address', o.address)}${fact('Phone', o.phone)}${fact('Email', o.email)}${fact('Website', /^https?:\/\//.test(o.website) ? html`<a href="${o.website}" rel="noopener" target="_blank">${o.website}</a>` : o.website)}${fact('ID cards signed by', o.signatory)}</dl>`];
+    return ['', html`<section class="profile">${logo()}<h1>${o.name}</h1><p>${o.full_name}</p><p class="prose">${o.about}</p></section>
+      <section><dl>${fact('Registration no.', o.reg_no)}${fact('Address', o.address)}${fact('Phone', o.phone)}${fact('Email', o.email)}${fact('Website', /^https?:\/\//.test(o.website) ? html`<a href="${o.website}" rel="noopener" target="_blank">${o.website}</a>` : o.website)}${fact('ID cards signed by', o.signatory)}</dl></section>
+      ${me().admin && html`<section class="menu"><a href="#/edit/org/1">${icon('pencil')}Edit details</a><label>${icon('image')}Change logo<input type="file" accept="image/*" data-upload="org" data-id="1"></label><button data-do="backup">${icon('download')}Download backup</button></section>`}`];
   },
   create() {
-    const item = (type, title, text) => html`<a class="row" href="#/new/${type}/"><span class="grow"><b>${title}</b><small>${text}</small></span></a>`;
-    return ['Create', html`${item('photo', 'Photos', 'Add photos to a project or the gallery')}
-      ${S.projects.length > 0 && item('update', 'Progress update', 'Report how far a project has come')}
-      ${me().admin && html`${item('project', 'Project', 'Details, dates and project lead')}${item('meeting', 'Meeting', 'Date, place and agenda')}
-      ${S.projects.length > 0 && item('task', 'Plan step', 'A step in a project plan, with a due date')}${item('member', 'Member', 'A profile, ID and password for a person')}`}`];
+    const item = (type, name, title, text) => html`<a href="#/new/${type}/">${icon(name)}<b>${title}</b><small>${text}</small></a>`;
+    return ['Create', html`<div class="choices">${item('photo', 'camera', 'Photos', 'For a project or the gallery')}
+      ${S.projects.length > 0 && item('update', 'trending-up', 'Progress update', 'How far a project has come')}
+      ${me().admin && html`${item('project', 'folder-kanban', 'Project', 'Details, dates and lead')}${item('meeting', 'calendar-days', 'Meeting', 'Date, place and agenda')}
+      ${S.projects.length > 0 && item('task', 'list-checks', 'Plan step', 'A task with a due date')}${item('member', 'user-plus', 'Member', 'Profile, ID and password')}`}</div>`];
   },
   cards(id) {
     const { admin } = me();
     const list = id ? [member(id)] : S.members.filter((m) => m.active);
     if (!list[0] || (!admin && id !== S.me)) return;
-    return [id ? 'ID card' : 'ID cards', html`<div class="actions"><button class="btn" data-do="print">Print or save as PDF</button></div>
+    return [id ? 'ID card' : 'ID cards', html`<div class="actions"><button class="btn" data-do="print">${icon('printer')}Print or save as PDF</button></div>
       <p class="hint">Prints at bank card size (85.6 × 54 mm). In the print window, keep the scale at 100%.</p>
       <div class="cards">${list.map(idCard)}</div>`];
   },
@@ -180,7 +194,7 @@ const idCard = (m) => {
   const o = S.org;
   const contact = [o.phone, o.email, o.website].filter(Boolean).join('  ');
   return html`<div class="pair">
-    <div class="card"><header>${logo()}<div><b>${o.name}</b><small>${o.full_name}</small></div></header>
+    <div class="card"><header><img src="stripes.svg" alt="">${logo()}<div><b>${o.name}</b><small>${o.full_name}</small></div></header>
       <div class="face">${m.photo ? html`<img src="${db.photoUrl(m.photo)}" alt="">` : html`<span>${initials(m.name)}</span>`}
         <div><b class="who">${m.name}</b><span class="job">${m.position}</span><span class="no">${code(m)}</span>${m.valid_until && html`<small>Valid until ${day(m.valid_until)}</small>`}</div></div></div>
     <div class="card rear"><dl>${fact('Phone', m.phone)}${fact('Blood group', m.blood)}${fact('Address', m.address)}${fact('Emergency', m.emergency)}</dl>
@@ -317,16 +331,17 @@ const actions = {
 };
 
 // ---------- page and events ----------
-const TABS = [['home', 'Home'], ['projects', 'Projects'], ['create', 'Create'], ['meetings', 'Meetings'], ['people', 'People']];
+const TABS = [['home', 'Home', 'house'], ['projects', 'Projects', 'folder-kanban'], ['create', 'Create', 'plus'], ['meetings', 'Meetings', 'calendar-days'], ['people', 'People', 'users']];
 const TAB_OF = { project: 'projects', meeting: 'meetings', member: 'people', cards: 'people', password: 'people', new: 'create' };
-function page(title, body) {
+function page(title, body, picture) {
   const at = location.hash.split('/')[1] || 'home';
   const top = TABS.some(([t]) => t === at);
   document.title = title ? `${title} | ${S.org.name}` : S.org.name;
-  $app.innerHTML = html`<header class="top">${top ? html`<a class="brand" href="#/org">${S.org.name}</a>` : html`<button class="back" data-do="back">Back</button>`}
+  $app.innerHTML = html`<header class="top ${picture ? 'over' : ''}">${top ? html`<a class="brand" href="#/org">${logo()}${S.org.name}</a>` : html`<button class="back" data-do="back">${icon('arrow-left')}Back</button>`}
       <a href="#/member/${S.me}" aria-label="My profile">${avatar(me())}</a></header>
-    <main>${title && html`<h1>${title}</h1>`}${body}</main>
-    <nav>${TABS.map(([t, label]) => html`<a href="#/${t}" class="${t}" ${t === (TAB_OF[at] ?? at) ? new Raw('aria-current="page"') : ''}>${label}</a>`)}</nav>`.s;
+    ${picture && html`<div class="picture ${at}">${picture}</div>`}
+    <main class="page-${at}">${title && html`<h1>${title}</h1>`}${body}</main>
+    <nav>${TABS.map(([t, label, name]) => html`<a href="#/${t}" class="${t}" ${t === (TAB_OF[at] ?? at) ? new Raw('aria-current="page"') : ''}>${icon(name)}<span>${label}</span></a>`)}</nav>`.s;
 }
 actions.back = () => (history.length > 1 ? history.back() : go('home'));
 
@@ -345,12 +360,12 @@ function go(to) {
 }
 function installHint() {
   if (window.NzincAndroid || matchMedia('(display-mode: standalone)').matches) return '';
-  if (/Android/.test(navigator.userAgent)) return html`<a class="btn quiet" href="nzinc.apk" download>Download the Android app</a>`;
+  if (/Android/.test(navigator.userAgent)) return html`<a class="btn quiet" href="nzinc.apk" download>${icon('download')}Download the Android app</a>`;
   if (/iPhone|iPad/.test(navigator.userAgent)) return html`<p class="hint">To install: tap Share in Safari, then Add to Home Screen.</p>`;
 }
 function signInScreen() {
   document.title = 'NZINC';
-  $app.innerHTML = html`<main class="signin"><img class="logo" src="icon-192.png" alt=""><div><h1>NZINC</h1><p>Nepal Zebrafish in Nature Center</p></div>
+  $app.innerHTML = html`<div class="picture signin-picture"><img src="fish.webp" alt=""></div><main class="signin"><img class="logo" src="icon-192.png" alt=""><div><h1>NZINC</h1><p>Nepal Zebrafish in Nature Center</p></div>
     <form data-form="login"><label>Member ID<input name="id" autocomplete="username" autocapitalize="characters" placeholder="NZINC-0001" required></label>
     <label>Password<input name="password" type="password" autocomplete="current-password" required></label><button class="btn wide">Sign in</button></form>
     <p class="hint">No ID yet? Ask your NZINC admin to create one for you.</p>${installHint()}</main>`.s;
@@ -405,7 +420,7 @@ document.addEventListener('input', (e) => {
 });
 
 // Phones keep the app open for days, so it checks for new code and new information whenever someone returns to it.
-const CODE = ['./', 'app.js', 'backend.js', 'config.js', 'style.css'];
+const CODE = ['./', 'app.js', 'backend.js', 'config.js', 'style.css', 'icons.svg'];
 const codeVersion = async (cache) => String(await Promise.all(CODE.map(async (file) => {
   const res = await fetch(file, { cache });
   if (!res.ok) throw new Error(`${file}: ${res.status}`);
