@@ -97,6 +97,7 @@ const screens = {
     return ['', html`
       <div class="counts">${count('projects', active.length, 'Active projects')}${count('meetings', next.length, 'Coming meetings')}${count('people', people.length, 'Members')}</div>
       <div class="tiles">${tile(`cards/${S.me}`, 'id-card', 'My ID card')}${tile('new/photo/', 'camera', 'Add photos')}${S.projects.length > 0 && tile('new/update/', 'trending-up', 'Report progress')}${tile('org', 'building-2', 'About us')}</div>
+      ${me().admin && S.notices?.length < 4 && html`<section><h2>Your website news is ready</h2><p>Add the news, projects and photos from nzinc.org.np to this app.</p><button class="btn" data-do="website">${icon('download')}See and add</button></section>`}
       ${S.notices && section('Notices and news', seeAll('notices'), S.notices.length ? S.notices.slice(0, 3).map(noticeRow) : empty('No notices yet.', 'megaphone'))}
       ${section('Next meetings', seeAll('meetings'), next.length ? next.slice(0, 3).map(meetingRow) : empty('No meetings are scheduled.', 'calendar-days'))}
       ${section('Active projects', seeAll('projects'), active.length ? html`<div class="slide">${active.map(projectCard)}</div>` : empty('No projects are active right now.', 'folder-kanban'))}
