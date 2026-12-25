@@ -284,7 +284,7 @@ const passwordScreen = ({ id, password }) => page('Sign-in details', html`<p>Giv
   <p class="hint">They can choose their own password after signing in.</p><a class="btn wide" href="#/member/${id}">Done</a>`);
 
 const actions = {
-  print: () => window.print(),
+  print: () => (window.NzincAndroid ?? window).print(), // NzincAndroid exists only inside the Android app
   retry: () => location.reload(),
   async logout() { await db.signOut(); S = null; signInScreen(); },
   async reset({ id }) {
@@ -293,9 +293,12 @@ const actions = {
   },
   async backup() {
     await refresh();
+    const name = `nzinc-backup-${localNow().slice(0, 10)}.json`;
+    const text = JSON.stringify(S, null, 2);
+    if (window.NzincAndroid) return window.NzincAndroid.save(name, text);
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' }));
-    link.download = `nzinc-backup-${localNow().slice(0, 10)}.json`;
+    link.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    link.download = name;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 60e3);
     toast('Backup saved. It holds private details, so keep it safe. Photos are not included.');
@@ -340,12 +343,17 @@ function go(to) {
   history.replaceState(null, '', `#/${to}`);
   render();
 }
+function installHint() {
+  if (window.NzincAndroid || matchMedia('(display-mode: standalone)').matches) return '';
+  if (/Android/.test(navigator.userAgent)) return html`<a class="btn quiet" href="nzinc.apk" download>Download the Android app</a>`;
+  if (/iPhone|iPad/.test(navigator.userAgent)) return html`<p class="hint">To install: tap Share in Safari, then Add to Home Screen.</p>`;
+}
 function signInScreen() {
   document.title = 'NZINC';
   $app.innerHTML = html`<main class="signin"><img class="logo" src="icon-192.png" alt=""><div><h1>NZINC</h1><p>Nepal Zebrafish in Nature Center</p></div>
     <form data-form="login"><label>Member ID<input name="id" autocomplete="username" autocapitalize="characters" placeholder="NZINC-0001" required></label>
     <label>Password<input name="password" type="password" autocomplete="current-password" required></label><button class="btn wide">Sign in</button></form>
-    <p class="hint">No ID yet? Ask your NZINC admin to create one for you.</p></main>`.s;
+    <p class="hint">No ID yet? Ask your NZINC admin to create one for you.</p>${installHint()}</main>`.s;
 }
 
 function failed(e) {

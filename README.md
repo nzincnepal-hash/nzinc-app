@@ -23,8 +23,11 @@ cannot see or change anything either way.
 
 ## Put it on phones
 
-- iPhone: open the address in Safari, tap Share, then Add to Home Screen.
-- Android: open the address in Chrome, tap the menu, then Install app or Add to Home screen.
+- Android app: https://nzincnepal-hash.github.io/nzinc-app/docs/nzinc.apk. Open the download, allow installs from the
+  browser when asked, and tap Install. It shows the live app, so changes to the app need no new download.
+- iPhone: open https://nzincnepal-hash.github.io/nzinc-app/docs/ in Safari, tap Share, then Add to Home Screen.
+
+`android/build.sh` rebuilds the Android app. It needs NZINC's signing key, which must stay out of this repository.
 
 ## First steps for the admin
 
