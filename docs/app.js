@@ -404,6 +404,30 @@ document.addEventListener('input', (e) => {
   document.getElementById('list').innerHTML = (found.length ? html`${found.map(personRow)}` : empty('No one matches that search.')).s;
 });
 
+// Phones keep the app open for days, so it checks for new code and new information whenever someone returns to it.
+const CODE = ['./', 'app.js', 'backend.js', 'config.js', 'style.css'];
+const codeVersion = async (cache) => String(await Promise.all(CODE.map(async (file) => {
+  const res = await fetch(file, { cache });
+  if (!res.ok) throw new Error(`${file}: ${res.status}`);
+  return res.headers.get('etag');
+})));
+const busy = () => document.hidden || document.querySelector('form:not([data-form=login]), .secret, :disabled:not([data-task]), #search:focus');
+const running = codeVersion('default'); // the copies this page was loaded from
+async function stayCurrent() {
+  if (busy()) return;
+  // The minute's pause stops endless reloading if the web host ever gives changing answers.
+  if (await running !== await codeVersion('no-cache') && !busy() && Date.now() - (sessionStorage.reloaded ?? 0) > 60e3) {
+    sessionStorage.reloaded = Date.now();
+    return location.reload();
+  }
+  if (!S) return;
+  await refresh();
+  if (!busy()) { const y = scrollY; render(); scrollTo(0, y); }
+}
+const checkNow = () => stayCurrent().catch((e) => { if (e instanceof db.SignedOut) failed(e); });
+document.addEventListener('visibilitychange', checkNow);
+running.then(checkNow, () => {});
+
 if (!db.configured) $app.innerHTML = '<main><h1>Almost ready</h1><p>The free database is not connected yet. See README.md.</p></main>';
 else if (!db.signedIn()) signInScreen();
 else {
