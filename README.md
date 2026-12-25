@@ -16,7 +16,7 @@ The screens (`docs/`) run on GitHub Pages. Members, photos and sign-in are in a 
    Then do the same with `supabase/notices.sql`, which adds notices and news, and then with
    `supabase/cards-and-dates.sql`, which adds notice dates and the signature and QR code on ID cards.
    For phone alerts, run `supabase/alerts.sql`, then deploy `supabase/functions/alerts` with "Verify JWT" off and open
-   `https://<project>.supabase.co/functions/v1/alerts` once. Last, run `supabase/replies.sql` for meeting replies.
+   `https://<project>.supabase.co/functions/v1/alerts` once. Last, run `supabase/replies.sql` for meeting replies and `supabase/backups.sql` for nightly backups.
 3. In Supabase, find the **Project URL** and the **Publishable key** (Project Settings, API Keys) and put them in `docs/config.js`.
    These two are safe to publish. Never put the **secret** or **service_role** key or a password in this repository.
 4. In this repository: Settings, Pages, Deploy from a branch, `main`, `/ (root)`, Save.
@@ -65,7 +65,11 @@ Anyone who scans the QR code on an ID card sees the name, position, ID and wheth
 
 ## Backup, limits and recovery
 
-- **The free plan has no backups.** Once a week, an admin should tap NZINC, then Download backup. The file holds all
+- `supabase/backups.sql` keeps a copy of the information every night for 30 days. To bring back something that was deleted, find its
+  id with `select x->>'id', x->>'title' from private.backups, jsonb_array_elements(data->'projects') x where day = '2027-01-31';`
+  then run `select private.bring_back('2027-01-31', 'projects', 12);` in the SQL Editor (also `meetings` and `notices`).
+  Deleted photo files cannot be brought back.
+- **Those copies are lost if the Supabase project is lost.** Once a month, an admin should tap NZINC, then Download backup. The file holds all
   members' private details, so keep it safe. It does not include photos.
 - The free plan has about 1 GB for photos, roughly 5,000. It pauses after about a week without use: an admin then signs in
   to Supabase and restores the project. Nothing is lost.
@@ -74,7 +78,7 @@ Anyone who scans the QR code on an ID card sees the name, position, ID and wheth
 
 ## Test
 
-With Docker running, in an empty folder: `npx supabase init`, `npx supabase start`, then run `setup.sql`, `notices.sql`, `cards-and-dates.sql`, `alerts.sql` and `replies.sql` with `psql -1 -f`
+With Docker running, in an empty folder: `npx supabase init`, `npx supabase start`, then run `setup.sql`, `notices.sql`, `cards-and-dates.sql`, `alerts.sql`, `replies.sql` and `backups.sql` with `psql -1 -f`
 on the database address it prints. Then:
 
 ```bash
