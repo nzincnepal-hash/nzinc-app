@@ -10,6 +10,7 @@ export const words = {
   'No photos yet. Tap Add photos to share the first one.': 'अहिलेसम्म फोटो छैन। पहिलो फोटो राख्न “फोटो थप्नुहोस्” थिच्नुहोस्।', 'No photos yet.': 'अहिलेसम्म फोटो छैन।', 'No projects yet.': 'अहिलेसम्म परियोजना छैन।',
   'Not found': 'भेटिएन', 'This page does not exist, or you do not have access to it.': 'यो पृष्ठ छैन, वा तपाईंलाई यो हेर्ने अनुमति छैन।', 'Go to Home': 'गृहपृष्ठमा जानुहोस्',
   'Keep a copy of your information': 'आफ्नो जानकारीको प्रति राख्नुहोस्', 'Download a backup once a month and keep it somewhere safe.': 'महिनामा एक पटक ब्याकअप डाउनलोड गरेर सुरक्षित ठाउँमा राख्नुहोस्।',
+  'Privacy and rules': 'गोपनीयता र नियम', 'Delete account': 'खाता मेटाउनुहोस्', 'Delete this account with its profile and sign-in? This cannot be undone.': 'यो खाता, प्रोफाइल र साइन इन सहित मेटाउने? यो फिर्ता गर्न सकिँदैन।',
   // projects and meetings
   Planned: 'योजनामा', Active: 'चालु', 'On hold': 'रोकिएको', Completed: 'सम्पन्न', Location: 'स्थान', Starts: 'सुरु', Ends: 'अन्त्य', 'Project lead': 'परियोजना प्रमुख', Edit: 'सम्पादन',
   Plan: 'योजना', 'Add step': 'चरण थप्नुहोस्', 'Edit step': 'चरण सम्पादन', 'No steps in the plan yet.': 'योजनामा अहिलेसम्म कुनै चरण छैन।', 'Add update': 'प्रगति थप्नुहोस्', 'Edit update': 'प्रगति सम्पादन',

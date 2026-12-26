@@ -243,8 +243,8 @@ const screens = {
       ${facts.length > 0 && html`<section><dl>${facts}</dl></section>`}
       ${(self || admin) && html`<section class="menu"><label>${icon('camera')}Change photo<input type="file" accept="image/*" data-upload="members" data-id="${id}"></label>
         <a href="#/edit/member/${id}">${icon('pencil')}Edit profile</a>
-        ${self ? html`${S.alert_key && html`<a href="#/alerts">${icon('bell')}Phone alerts</a>`}<a href="#/password">${icon('key-round')}Change password</a>${languageButton('')}<button data-do="logout">${icon('log-out')}Sign out</button>`
-          : html`<button data-do="reset" data-id="${id}">${icon('key-round')}Reset password</button>`}</section>`}`];
+        ${self ? html`${S.alert_key && html`<a href="#/alerts">${icon('bell')}Phone alerts</a>`}<a href="#/password">${icon('key-round')}Change password</a>${languageButton('')}<a href="privacy.html">${icon('shield-check')}Privacy and rules</a><button data-do="logout">${icon('log-out')}Sign out</button>`
+          : m.active && html`<button data-do="reset" data-id="${id}">${icon('key-round')}Reset password</button><button data-do="deleteAccount" data-id="${id}">${icon('trash-2')}Delete account</button>`}</section>`}`];
   },
   photos: () => ['Photos', html`${add('photo', 'Add photos')}${S.photos.length ? photoGrid(S.photos) : empty('No photos yet.', 'image')}`],
   photo(id) {
@@ -493,6 +493,15 @@ const actions = {
     if (!confirm(t('Reset this password? The member will be signed out everywhere.'))) return;
     passwordScreen(await db.rpc('reset_password', { member_id: Number(id) }));
   },
+  async deleteAccount({ id }) {
+    if (!confirm(t('Delete this account with its profile and sign-in? This cannot be undone.'))) return;
+    const { photo } = member(Number(id));
+    await db.rpc('delete_account', { member_id: Number(id) });
+    if (photo) await db.removeFiles([photo]);
+    await refresh();
+    toast('Deleted.');
+    go('people');
+  },
   async backup() {
     await refresh();
     localStorage.backup = Date.now();
@@ -558,7 +567,7 @@ function signInScreen() {
   $app.innerHTML = html`<div class="picture signin-picture"><img src="fish.webp" alt=""></div><main class="signin"><img class="logo" src="icon-192.png" alt=""><div><h1>NZINC</h1><p>Nepal Zebrafish in Nature Center</p></div>
     <form data-form="login"><label>Member ID<input name="id" autocomplete="username" autocapitalize="characters" placeholder="NZINC-0001" required></label>
     <label>Password<input name="password" type="password" autocomplete="current-password" required></label><button class="btn wide">Sign in</button></form>
-    <p class="hint">No ID yet? Ask your NZINC admin to create one for you.</p>${installHint()}${languageButton('btn quiet')}</main>`.s;
+    <p class="hint">No ID yet? Ask your NZINC admin to create one for you.</p>${installHint()}${languageButton('btn quiet')}<a href="privacy.html">Privacy and rules</a></main>`.s;
 }
 
 // What anyone sees after scanning the QR code on an ID card.

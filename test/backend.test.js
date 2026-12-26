@@ -148,4 +148,19 @@ test('roles, privacy, validation, photos and passwords', async () => {
   assert.equal((await rpc(asha, 'state')).status, 401);
   assert.equal(ok(await rpc('', 'check_card', { code: card })).active, false);
   refused(await add(asha, 'photos', { file }));
+
+  // Deleting an account removes the sign-in and every personal detail, but not what the member added for NZINC.
+  const memberB = await login(b.id, reset.password);
+  const kept = ok(await add(memberB, 'updates', { project_id: ok(await add(admin, 'projects', { title: 'Kept' }))[0].id, text: 'Kept', progress: 5 }))[0].id;
+  ok(await edit(admin, 'members', b.id, { phone: '555', blood: 'O+' }));
+  refused(await rpc(memberB, 'delete_account', { member_id: a.id }));
+  refused(await rpc('', 'delete_account', { member_id: a.id }));
+  refused(await rpc(admin, 'delete_account', { member_id: 1 }));
+  assert.ok((await rpc(admin, 'delete_account', { member_id: b.id })).status < 300);
+  assert.equal(await login(b.id, reset.password), undefined);
+  assert.equal((await rpc(memberB, 'state')).status, 401);
+  const after = ok(await rpc(admin, 'state'));
+  const { id, card: newCard, ...left } = after.members.find((m) => m.id === b.id);
+  assert.deepEqual(Object.values(left).filter(Boolean), ['Former member']);
+  assert.ok(after.updates.some((u) => u.id === kept));
 });

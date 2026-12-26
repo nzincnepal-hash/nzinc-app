@@ -5,6 +5,8 @@ const store = {
   get: (k) => JSON.parse(localStorage.getItem(k) || 'null'),
   set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
 };
+// The sample sign-in for app store reviewers works on made-up information inside the phone. See demo.js.
+const demo = () => store.get('session')?.demo;
 export const signedIn = () => Boolean(store.get('session'));
 export function forget() {
   localStorage.removeItem('session');
@@ -43,6 +45,7 @@ async function token(grant, body) {
   store.set('session', { access: s.access_token, refresh: s.refresh_token, expires: Date.now() + s.expires_in * 1000 });
 }
 export function signIn(id, password) {
+  if (id.trim().toUpperCase() === 'DEMO' && password === 'nzinc-sample') return store.set('session', { demo: true });
   const number = /(\d+)\s*$/.exec(id)?.[1];
   if (!number) throw new Error('Wrong ID or password.');
   return token('password', { email: `member-${Number(number)}@nzinc.invalid`, password });
@@ -51,6 +54,7 @@ export function signIn(id, password) {
 let renewing;
 async function call(method, path, body, headers) {
   if (!signedIn()) throw new SignedOut('Please sign in.');
+  if (demo()) return (await import('./demo.js')).call(method, path, body);
   if (store.get('session').expires < Date.now() + 60e3) {
     renewing ??= token('refresh_token', { refresh_token: store.get('session').refresh }).finally(() => { renewing = null; });
     try { await renewing; } catch (e) {
@@ -82,6 +86,7 @@ export const update = (table, id, row) => changeOne('PATCH', table, id, row);
 export const remove = (table, id) => changeOne('DELETE', table, id);
 
 export async function upload(jpeg) {
+  if (demo()) return URL.createObjectURL(jpeg);
   const file = `${crypto.randomUUID()}.jpg`;
   await call('POST', `/storage/v1/object/photos/${file}`, jpeg, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=31536000' });
   return file;
@@ -94,6 +99,7 @@ const WEEK = 7 * 86400;
 let links = store.get('links') || {};
 export const photoUrl = (file) => links[file]?.url ?? '';
 export async function signPhotos(files) {
+  if (demo()) { links = Object.fromEntries(files.map((f) => [f, { url: f }])); return; }
   const soon = Date.now() + 86400e3;
   const kept = signedIn() ? store.get('links') || {} : {};
   links = Object.fromEntries(files.filter((f) => kept[f]?.expires > soon).map((f) => [f, kept[f]]));

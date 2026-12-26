@@ -1,8 +1,9 @@
 <resources>
+  <color name="navy">#083c63</color>
   <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
     <item name="android:colorPrimary">#083c63</item>
     <item name="android:colorAccent">#083c63</item>
     <item name="android:statusBarColor">#083c63</item>
-    <item name="android:windowBackground">@android:color/white</item>
+    <item name="android:windowBackground">@color/navy</item>
   </style>
 </resources>
