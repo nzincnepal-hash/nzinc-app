@@ -28,7 +28,7 @@ import java.io.OutputStream;
 
 /** Shows the NZINC web app full screen, and adds what a web view lacks: choosing photos, printing and saving the backup. */
 public class MainActivity extends Activity {
-    private static final String HOME = "https://nzincnepal-hash.github.io/nzinc-app/docs/";
+    private static final String HOME = "https://app.nzinc.org.np/docs/";
     private static final int PICK = 1, SAVE = 2;
     private WebView web;
     private ValueCallback<Uri[]> picked;

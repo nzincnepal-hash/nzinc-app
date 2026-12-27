@@ -21,7 +21,7 @@ Build the files with `android/build.sh`, then upload `nzinc.aab`. Use an **organ
 
 - **Category:** Productivity. **Price:** free. **Ads:** no.
 - **Pictures:** `docs/icon-512.png`, a 1024 x 500 banner and phone screenshots taken with the sample sign-in, never with real members.
-- **Privacy policy:** https://nzincnepal-hash.github.io/nzinc-app/docs/privacy.html
+- **Privacy policy:** https://app.nzinc.org.np/docs/privacy.html
 
 ## App content
 
@@ -34,7 +34,7 @@ Build the files with `android/build.sh`, then upload `nzinc.aab`. Use an **organ
 ## Data safety
 
 - Collects data: yes. Shares it with other companies: no (Supabase and GitHub only provide the service).
-- Encrypted while sent: yes. People can ask for deletion: yes, https://nzincnepal-hash.github.io/nzinc-app/docs/privacy.html#delete
+- Encrypted while sent: yes. People can ask for deletion: yes, https://app.nzinc.org.np/docs/privacy.html#delete
 - For each kind below: collected, not shared, for "App functionality" and "Account management".
 
 | Kind | Required? |

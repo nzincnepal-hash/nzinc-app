@@ -21,16 +21,16 @@ The screens (`docs/`) run on GitHub Pages. Members, photos and sign-in are in a 
 3. In Supabase, find the **Project URL** and the **Publishable key** (Project Settings, API Keys) and put them in `docs/config.js`.
    These two are safe to publish. Never put the **secret** or **service_role** key or a password in this repository.
 4. In this repository: Settings, Pages, Deploy from a branch, `main`, `/ (root)`, Save.
-5. Open https://nzincnepal-hash.github.io/nzinc-app/ and sign in.
+5. Open https://app.nzinc.org.np/ and sign in.
 
 Optional: in Supabase, Authentication, Sign In / Providers, turn off "Allow new users to sign up". Outsiders who sign up
 cannot see or change anything either way.
 
 ## Put it on phones
 
-- Android app: https://nzincnepal-hash.github.io/nzinc-app/docs/nzinc.apk. Open the download, allow installs from the
+- Android app: https://app.nzinc.org.np/docs/nzinc.apk. Open the download, allow installs from the
   browser when asked, and tap Install. It shows the live app, so changes to the app need no new download.
-- iPhone: open https://nzincnepal-hash.github.io/nzinc-app/docs/ in Safari, tap Share, then Add to Home Screen.
+- iPhone: open https://app.nzinc.org.np/docs/ in Safari, tap Share, then Add to Home Screen.
 
 `android/build.sh` rebuilds the Android app. It needs NZINC's signing key, which must stay out of this repository.
 `android/play-store.md` has the texts and answers for Google Play.
