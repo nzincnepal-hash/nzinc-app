@@ -1,11 +1,40 @@
+<p align="center">
+  <a href="https://app.nzinc.org.np"><img src=".github/images/banner.png" alt="Nepal Zebrafish in Nature Center: the members' app for Android and iPhone" width="100%"></a>
+</p>
+
+<p align="center">
+  <a href="https://app.nzinc.org.np"><b>Open the app</b></a> ·
+  <a href="https://app.nzinc.org.np/docs/nzinc.apk"><b>Download for Android</b></a> ·
+  <a href="https://nzinc.org.np">Website</a> ·
+  <a href="https://app.nzinc.org.np/docs/privacy.html">Privacy and rules</a> ·
+  <a href=".github/SECURITY.md">Security</a>
+</p>
+
 # NZINC app
 
-Nepal Zebrafish in Nature Center, Bharatpur-7, Chitwan.
+The members' app of Nepal Zebrafish in Nature Center, Bharatpur-7, Chitwan.
 
-One app for iPhone and Android: notices and news, projects (details, plan, meetings, progress, photos), a meeting schedule,
-member profiles, sign-in with ID and password, and printable ID cards.
+One app for iPhone and Android, in English and Nepali: notices and news, projects (details, plan, meetings, progress, photos),
+a meeting schedule, member profiles, sign-in with ID and password, and printable ID cards.
+
+<p align="center">
+  <img src=".github/images/home.jpg" alt="Home screen with counts of projects, meetings and members" width="30%">
+  <img src=".github/images/projects.jpg" alt="Projects screen" width="30%">
+  <img src=".github/images/meetings.jpg" alt="Meetings screen" width="30%">
+</p>
+<p align="center"><sub>Sample information, not real members.</sub></p>
 
 The screens (`docs/`) run on GitHub Pages. Members, photos and sign-in are in a free Supabase project (`supabase/setup.sql`).
+
+| Path | What it holds |
+|---|---|
+| `docs/` | The app itself: screens, styles, icons, Nepali wording and the Android download |
+| `supabase/` | Database setup, access rules, backups and phone alerts |
+| `android/` | The Android app's source, build script and Google Play texts |
+| `test/` | Tests for the database rules and the Nepali wording |
+
+**For admins:** [Put it online](#put-it-online-for-free) · [Put it on phones](#put-it-on-phones) ·
+[First steps](#first-steps-for-the-admin) · [Who can do what](#who-can-do-what) · [Backup and recovery](#backup-limits-and-recovery)
 
 ## Put it online for free
 
@@ -16,7 +45,7 @@ The screens (`docs/`) run on GitHub Pages. Members, photos and sign-in are in a 
    Then do the same with `supabase/notices.sql`, which adds notices and news, and then with
    `supabase/cards-and-dates.sql`, which adds notice dates and the signature and QR code on ID cards.
    For phone alerts, run `supabase/alerts.sql`, then deploy `supabase/functions/alerts` with "Verify JWT" off and open
-   `https://<project>.supabase.co/functions/v1/alerts` once. Last, run `supabase/replies.sql` for meeting replies `supabase/backups.sql` for nightly backups and
+   `https://<project>.supabase.co/functions/v1/alerts` once. Last, run `supabase/replies.sql` for meeting replies, `supabase/backups.sql` for nightly backups and
    `supabase/delete-account.sql` so admins can delete accounts.
 3. In Supabase, find the **Project URL** and the **Publishable key** (Project Settings, API Keys) and put them in `docs/config.js`.
    These two are safe to publish. Never put the **secret** or **service_role** key or a password in this repository.
@@ -86,3 +115,7 @@ on the database address it prints. Then:
 ```bash
 SUPABASE_KEY=<publishable key> ADMIN_PASSWORD=<from setup.sql> node --test
 ```
+
+## Contact
+
+[nzincnepal@gmail.com](mailto:nzincnepal@gmail.com) · © 2026–2027 Nepal Zebrafish in Nature Center (NZINC). All rights reserved.
